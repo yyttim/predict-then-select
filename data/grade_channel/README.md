@@ -14,10 +14,17 @@ The predicted probability of correct orientation is calculated by convolving the
 
 In the real optical check, the source model estimated mean gains of +0.22 and −0.15 hits at the 20% and 1% cutoffs for 64 labels per stratum. The independent block and opposite-isolation estimates were +0.62 and −0.03. The source prediction does not track individual marker effects closely. This check evaluates a two-stratum score and independent training-cell draws.
 
+### Score variance of the original ridge readouts
+
+For the original 40 field draws, let \(X\) be the centered source features, \(C\) the covariance of centered candidate features and \(H\) the high training group. From \(L=(X^\top X+n\lambda I)^{-1}X_H^\top\), subtract each row's mean to give \(L_c\). Let \(s_H^2\) be the sample variance of the high-group grades, normalized to have mean one. The exact average permutation variance of centered candidate scores is \(s_H^2\,\mathrm{tr}(L_c^\top C L_c)\). This drops the intercept, which cannot affect a shortlist. The analogous trace for permuting a common grade distribution over all source observations and evaluating on the source features is \(\mathrm{tr}(S^2)/n\), where \(S=X(X^\top X+n\lambda I)^{-1}X^\top\) is the centered ridge smoother.
+
+The observed-to-predicted mean variance ratios were 1.0000 and 0.9996 at the 20% cutoff, and 1.0018 and 1.0015 at 1%. Every per-draw binary and shuffled hit count also reproduced the original permutation experiment. The median score perturbation variance, divided by the across-candidate variance of the original binary score, increased from 0.42 to 0.68 and from 0.30 to 0.73 as the gate narrowed. Its per-fit correlation with lost hits was weak. The [variance table](variance_summary.csv) reports all four groups, both source smoother degrees of freedom and the separate grade-specific leverage trace.
+
 Run from the repository root with the released feature archive:
 
 ```sh
 python -m checks.channels.grade_channel cell-screening-inputs.zip --out reproduced/grade-channel
 python -m checks.channels.optical_check cell-screening-inputs.zip --out reproduced/grade-channel
+python -m checks.channels.score_variance cell-screening-inputs.zip --out reproduced/grade-channel
 python -m unittest checks.channels.test_channels
 ```
