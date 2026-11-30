@@ -32,6 +32,8 @@ At the 20% cutoff, a typical training draw contained 69 or 102 cells with positi
 
 With a fixed ridge penalty, giving every above-cutoff cell its group's mean excess reproduces the binary ranking. We kept that penalty, group membership and all measured values fixed, then randomly reassigned intensities among above-cutoff cells. At 20%, pairing each cell with its own measurement recovered **9.83 and 9.92 more hits** than the shuffled labels. Even shuffling only among cells from the same microscope field cost 2.09 and 3.44 hits. At 1%, reassigning intensities across all above-cutoff cells changed yield little (+0.48 and −0.74 for correct versus shuffled pairs). The useful ordering came from a range of bright cells represented across many fields. [Permutation results](data/grade_permutation.csv) · [Difference between cutoffs](data/pairing_by_cutoff.csv)
 
+![Hits gained by pairing each cell with its measured intensity, compared with shuffling across or within microscope fields](figures/pairing.png)
+
 ## Variation across markers and training settings
 
 Each point below shows how much more useful the continuous readings were at 20% than at 1%. Dropping each marker in turn left a mean difference of 6.22 to 10.04 hits in the first transfer and 8.87 to 11.48 in the reverse.
