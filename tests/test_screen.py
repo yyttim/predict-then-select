@@ -3,6 +3,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from checks.targets import logistic_path
 from reproduce import fluorescence_targets, ridge_readouts
 from verify_network import recount
 
@@ -34,3 +35,13 @@ def test_network_results():
         rtol=0,
         atol=5e-7,
     )
+
+
+def test_one_class_spatial_fold():
+    # Two of the 1,920 source validation fits have a single-class training side.
+    x = np.arange(18, dtype=float).reshape(6, 3)
+    for y in (np.zeros(6), np.ones(6)):
+        fits = logistic_path(x, y, [1, 0.01])
+        for slope, bias in fits:
+            np.testing.assert_array_equal(slope, np.zeros(3))
+            np.testing.assert_allclose(bias, np.log((y.sum() + 0.5) / (6.5 - y.sum())))

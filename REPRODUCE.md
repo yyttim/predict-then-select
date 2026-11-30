@@ -24,6 +24,16 @@ The reference CPU environment used Python 3.13.4. Both fitting scripts accept th
 
 The 1,999 paired resamples vary training draws and spatial blocks in the target preparation. Each spatial resample recomputes both the measured top tenth and the available nominations. The two interaction intervals jointly cover both transfer directions. Figure source tables and full numerical results are in [data](data/README.md).
 
+### Label scales and logistic baseline
+
+```sh
+python -m checks.targets cell-screening-inputs.zip --out reproduced --jobs 4
+```
+
+This optional check keeps the same 40 training draws, candidate images and 96 slots. At the upper-20% and upper-1% cutoffs, it compares binary labels with excess measured in log intensity, original intensity or within-sample percentile. It also fits a top-decile logistic classifier with an unpenalized intercept, choosing its ridge penalty by Bernoulli log loss in three source spatial folds.
+
+The command writes the [scale comparisons](data/label_scales.csv), [scale-specific yields](data/label_scale_yields.csv), [baseline comparisons](data/logistic_baselines.csv) and [whole-pool metrics](data/baseline_metrics.csv). The baseline intervals jointly cover the three controls in both directions. Each raw- and percentile-excess contrast family covers both scales and both directions.
+
 ## Fine-tuned CNN-ViT
 
 To verify the published neural-network results directly, run

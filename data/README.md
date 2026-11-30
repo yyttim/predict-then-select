@@ -7,6 +7,8 @@ Source 0 denotes training on isolation A and screening isolation B. Source 1 rev
 | [Cutoff curve](cutoff_curve.csv) | Mean hits per 96 cells for the quantitative and binary readouts at six training cutoffs. Intervals on their difference cover all six cutoffs and both directions. |
 | [Shortlist changes](shortlist_changes.csv) | Number of cells exchanged between matched lists and the measured high cells entering and leaving. |
 | [Baseline comparisons](baselines.csv) | Upper-20% quantitative regression minus raw regression or binary top-decile regression. Intervals cover the four comparisons jointly. |
+| [Logistic and ridge baselines](logistic_baselines.csv) | Upper-20% log-excess regression minus raw regression, binary top-decile ridge or binary top-decile logistic regression. Intervals cover six comparisons jointly. [Whole-pool metrics and shortlist yields](baseline_metrics.csv) use the same fitted models. |
+| [Alternative label scales](label_scales.csv) | Quantitative-minus-binary gain at each cutoff and its change across cutoffs for log, raw and percentile excess. [Absolute yields](label_scale_yields.csv) are hits per 96 selections. |
 | [Whole-pool metrics](whole_pool.csv) | Mean whole-pool Spearman correlation, AUROC for measured high status, and hits per 96, for the same fitted models. |
 | [Individual markers](markers.csv) | The quantitative-minus-binary gain at each training cutoff and the difference between the two gains. Intervals on that difference cover all eight markers in both directions. |
 | [Label support](label_support.csv) | Median number of cells and fields carrying a strictly positive log excess. The field share is the largest sum of excess in a field divided by the sum across all labeled cells. |

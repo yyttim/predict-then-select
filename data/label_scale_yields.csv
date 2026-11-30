@@ -1,0 +1,17 @@
+source,upper_pct,scale,hits96
+0,20,binary,40.453125
+0,20,log,46.134375
+0,20,raw,45.334375
+0,20,percentile,46.209375
+0,1,binary,38.39375
+0,1,log,35.3
+0,1,raw,35.184375
+0,1,percentile,35.484375
+1,20,binary,42
+1,20,log,47.490625
+1,20,raw,46.978125
+1,20,percentile,47.103125
+1,1,binary,38.978125
+1,1,log,34.30625
+1,1,raw,34.225
+1,1,percentile,35.91875
