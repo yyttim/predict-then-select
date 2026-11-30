@@ -1,4 +1,4 @@
-# Which fluorescence differences help select high-expressing cells?
+# When Do Quantitative Labels Improve Top-k Cell Selection?
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
