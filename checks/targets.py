@@ -57,7 +57,7 @@ def scale_targets(y):
     return np.column_stack(columns)
 
 
-def logistic_path(x, y, penalties):
+def logistic_path(x, y, penalties, max_iterations=650):
     """Warm-start ridge-penalized Bernoulli fits; the intercept is unpenalized."""
     center = x.mean(axis=0)
     centered = x - center
@@ -93,7 +93,7 @@ def logistic_path(x, y, penalties):
             args=(scale, penalty),
             jac=True,
             method="L-BFGS-B",
-            options={"ftol": 1e-13, "gtol": 1e-8, "maxiter": 650},
+            options={"ftol": 1e-13, "gtol": 1e-8, "maxiter": max_iterations},
         )
         if not optimum.success or np.max(np.abs(optimum.jac)) > 3e-5:
             raise RuntimeError(
@@ -105,17 +105,17 @@ def logistic_path(x, y, penalties):
     return fits
 
 
-def logistic_readout(x, binary, folds):
+def logistic_readout(x, binary, folds, max_iterations=650):
     errors = np.zeros(len(LOGIT_GRID))
     for fold in range(3):
         train = folds != fold
         for i, (slope, intercept) in enumerate(
-            logistic_path(x[train], binary[train], LOGIT_GRID)
+            logistic_path(x[train], binary[train], LOGIT_GRID, max_iterations)
         ):
             score = x[~train] @ slope + intercept
             errors[i] += np.sum(np.logaddexp(0, score) - binary[~train] * score)
     penalty = LOGIT_GRID[errors.argmin()]
-    return logistic_path(x, binary, [penalty])[0][0]
+    return logistic_path(x, binary, [penalty], max_iterations)[0][0]
 
 
 def fit_and_screen(task):
