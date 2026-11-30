@@ -1,0 +1,36 @@
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from reproduce import fluorescence_targets, ridge_readouts
+from verify_network import recount
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_notebook_screen():
+    with np.load(ROOT / "notebooks/cd3_screen.npz") as cells:
+        x = cells["train_x"].astype(float)
+        labels = fluorescence_targets(cells["train_y"])
+        slope, _ = ridge_readouts(x, labels[:, [0, 1, 2, -2, -1]], cells["train_fold"])
+        scores = cells["test_x"].astype(float) @ slope
+        ids, truth = cells["test_ids"], cells["test_y"]
+    high = np.zeros(len(ids), dtype=bool)
+    high[np.lexsort((ids, -truth))[: (len(ids) + 9) // 10]] = True
+    hits = [high[np.lexsort((ids, -v))[:96]].sum() for v in scores.T]
+    np.testing.assert_array_equal(hits, [76, 60, 76, 79, 80])
+
+
+def test_network_results():
+    _, effects, cases = recount(ROOT / "data/network_shortlists.npz")
+    expected = pd.read_csv(ROOT / "data/network_contrasts.csv").query(
+        "contrast == 'interaction'"
+    )
+    assert len(cases) == 2560
+    np.testing.assert_allclose(
+        effects[["interaction", "lo", "hi"]],
+        expected[["gain", "family_lo", "family_hi"]],
+        rtol=0,
+        atol=5e-7,
+    )

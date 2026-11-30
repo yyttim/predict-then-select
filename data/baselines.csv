@@ -1,0 +1,5 @@
+source,control,gain,lo,hi
+0,raw fluorescence,1.028125,-0.059375126,2.1156251
+0,top-decile binary,1.371875,-0.1880428,2.9317928
+1,raw fluorescence,2.1,0.96562618,3.2343738
+1,top-decile binary,1.7875,0.36733534,3.2076647

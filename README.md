@@ -1,59 +1,53 @@
-# Predict, then Select
+# Which fluorescence differences help select high-expressing cells?
 
-Predictive objectives for label-free cell selection.
+Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-**Yuntian Yang and Yiyang Zhang · MIT 9.520, Group 6**
+[Run the screening experiment in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/final-cell-screening/notebooks/cell_screening.ipynb) · [Reproduce the full study](REPRODUCE.md)
 
-A model that predicts marker levels well may not select the most useful cells. We compare regression, auxiliary cell-type classification, and decision-focused losses using the same CNN–ViT encoder. The downstream task is to select cells with high CD16 or CD45 from four-channel microscopy images.
+A microscopy screen has 96 follow-up places for thousands of cells. In an image model with fixed features and 64 labeled fields per marker, retaining intensities for the brightest fifth of training cells yielded five to six more high-expression cells per list than a binary label at the same cutoff. For the brightest hundredth, the binary label yielded more hits.
 
-![Objective and training-size comparison](results/figures/objectives_and_label_budget.png)
+We studied eight surface markers in the 28 × 28 BSCCMNIST data. For each marker, a model scored every cell in a different acquisition using only its label-free images. We counted how many of the 96 selected cells belonged to the brightest tenth of that marker's test preparation. Across the two acquisitions, the candidate pools contained 312,590 single-stained white blood cells. [BSCCM dataset](https://doi.org/10.5061/dryad.sxksn038s) · [Image model](https://doi.org/10.1007/978-3-032-31666-0_41)
 
-The figure shows mean selection utility across three paired runs. Error bars are run-to-run standard deviations.
+## What the target asks the model to learn
 
-## Findings
+At each training cutoff, the **binary target** records whether a cell reaches the cutoff. The **quantitative target** records how far its log fluorescence exceeds the cutoff, assigning zero to all cells below it. Both readouts use the same image features, training cells and squared-error loss. The cutoff changes only the supervision. A hit always means the measured top 10% at test time.
 
-- A continuous readout recovers much of the classifier-score deficit. With the CE encoder frozen, replacing its class-mean score with a marker head raises top-10% CD16 utility from **492.1 to 631.4**.
-- Decision-focused training is not consistently better than regression. At the smallest training budget, SPO+ loses **56.6** utility units relative to MSE; the conditional 95% field-bootstrap interval is **[−77.2, −26.0]**.
-- Auxiliary classification gives modest CD16 gains on both external slides, but the same pattern does not hold for CD45.
+![Hits per 96 selected cells for the two training targets and raw fluorescence regression](figures/training-targets.png)
 
-The main cohort has 9,437 eligible cells from BSCCMNIST. External evaluation uses all 27,074 eligible cells from a second acquisition batch, with each slide treated as a separate candidate pool. The within-slide follow-up reuses an earlier test set and is exploratory. Field-bootstrap intervals condition on the fitted models and validation choices; they do not establish donor-level generalization.
+The curve averages 40 draws of 64 labeled fields per marker. A and B are BSCCM cell isolations 0 and 1. At the training cutoff that matched the test definition (10%), retaining intensity changed the yield by only +0.55 and +0.39 hits.
 
-[Methods](docs/method.md) · [Downloads](docs/downloads.md) · [Reproduction](docs/reproduce.md) · [Result tables](results/README.md) · [References](docs/references.bib)
+| Extra hits per 96 from retaining intensity with fixed image features | Train on A, screen B | Train on B, screen A |
+| --- | ---: | ---: |
+| Upper 20% of training cells | +5.68 | +5.49 |
+| Upper 1% of training cells | −3.09 | −4.67 |
+| Difference between gains (95% interval) | **8.78 [6.38, 11.17]** | **10.16 [7.70, 12.63]** |
 
-## Quick start
+At the 20% cutoff, switching to intensity replaced 62.92 of the 96 nominees when screening B. An average of 28.76 true high cells entered and 23.08 left. When screening A, 24.80 entered and 19.31 left. [Changes in shortlist membership](data/shortlist_changes.csv)
 
-Open the [pretrained-model notebook in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/main/notebooks/pretrained_models.ipynb) to evaluate the released checkpoints. It downloads the required files, checks their hashes, and compares prediction error with cell-selection utility across all three seeds.
+Two common training choices came closer. Upper-20% regression found 1.37 and 1.79 more high cells per list than the binary target trained on the actual top-decile definition, and 1.03 and 2.10 more than raw fluorescence regression. Raw regression nevertheless ranked the whole pool more accurately (Spearman 0.317 versus 0.254 in the first transfer, 0.316 versus 0.261 in the reverse). Correcting the order of two cells below position 96 can improve that correlation without adding a hit. Across the four baseline comparisons, the simultaneous intervals excluded zero in the B-to-A direction. [Whole-pool metrics](data/whole_pool.csv) · [Matched baseline intervals](data/baselines.csv) · [Ranking the Best Instances](https://jmlr.org/papers/v8/clemencon07a.html)
 
-The complete prepared cohorts, selected weights, and per-cell results are on [Google Drive](https://drive.google.com/drive/folders/1E0WlKM2xjE1Sibodr_qwCAW4Hl-ZGwfm). See [Downloads](docs/downloads.md) for contents and checksums. A copy of the notebook is also in that folder.
+## Where the useful information comes from
 
-Use Python 3.11 or later. Install a PyTorch build for your hardware, then install the package and test dependencies:
+At the 20% cutoff, a typical training draw contained 69 or 102 cells with positive excess across 35 or 41 fields, depending on the isolation. At 1%, the corresponding counts fell to three or five cells across three or four fields. A single field then accounted for a median of 64% or 49% of the total excess. [Training label support](data/label_support.csv)
 
-```bash
-python -m venv .venv
-# Linux/macOS: source .venv/bin/activate
-# Windows: .venv\Scripts\Activate.ps1
-python -m pip install -e ".[data,dev]" -c requirements-reproduce.txt
-python -m pytest -q
-```
+With a fixed ridge penalty, giving every above-cutoff cell its group's mean excess reproduces the binary ranking. We kept that penalty, group membership and all measured values fixed, then randomly reassigned intensities among above-cutoff cells. At 20%, pairing each cell with its own measurement recovered **9.83 and 9.92 more hits** than the shuffled labels. Even shuffling only among cells from the same microscope field cost 2.09 and 3.44 hits. At 1%, reassigning intensities across all above-cutoff cells changed yield little (+0.48 and −0.74 for correct versus shuffled pairs). The useful ordering came from a range of bright cells represented across many fields. [Permutation results](data/grade_permutation.csv) · [Difference between cutoffs](data/pairing_by_cutoff.csv)
 
-For a short training example, open the [demo in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/main/notebooks/cell_selection_extended.ipynb) and upload [colab_extended_demo.zip](results/colab_extended_demo.zip). It trains the full model on 1,201 cells from complete training fields. The five-epoch demonstration is separate from the reported experiments.
+## Variation across markers and training settings
 
-The [reproduction guide](docs/reproduce.md) covers data preparation, the full training grid, model selection, and analysis.
+Each point below shows how much more useful the continuous readings were at 20% than at 1%. Dropping each marker in turn left a mean difference of 6.22 to 10.04 hits in the first transfer and 8.87 to 11.48 in the reverse.
 
-## Structure
+![Paired effects and simultaneous confidence intervals for all eight markers](figures/markers.png)
 
-```text
-src/cellselect/   Models, losses, training, and evaluation
-scripts/         Data preparation and experiment commands
-configs/         Experiment settings
-tests/           Numerical and pipeline tests
-notebooks/       Pretrained evaluation and training demo
-results/         Published tables and figures
-vendor/          Reference model and upstream license
-```
+The same difference persisted when the screen retained 1%, 5% or 10% of each candidate pool. Across those three screening budgets it ranged from 6.19 to 10.17 percentage points in the fraction of selected cells that were true hits. With every available training field and the original 96 slots, the difference was smaller (2.50 and 6.88 hits). [Selection budgets](data/selection_size.csv) · [Training-field curve (PDF)](figures/training-size.pdf)
 
-## Sources
+After fine-tuning the entire CNN-ViT on the same 40 draws of 64 fields per marker, retaining intensity still helped more at the 20% cutoff than at 1%, by 4.55 hits when screening B and 6.27 when screening A. [End-to-end estimates and intervals](data/network_contrasts.csv)
 
-Data come from the [Berkeley Single Cell Computational Microscopy dataset](https://doi.org/10.5061/dryad.sxksn038s), released under CC0. The encoder is adapted from [Nazir and Behera's CNN–ViT](https://doi.org/10.1007/978-3-032-31666-0_41). The original model and its MIT license are retained in [vendor/](vendor/README.md).
+## Experimental details
 
-Decision losses follow [Elmachtoub and Grigas](https://doi.org/10.1287/mnsc.2020.3922) and [Gupta and Huang](https://proceedings.neurips.cc/paper_files/paper/2024/hash/907a9fb75a408f6c3a2ae1bf84c39e44-Abstract-Conference.html).
+Each input consists of four directional illumination images. We pretrained a CNN-ViT on the source isolation's antibody-cocktail images, then projected its embeddings and radial basis features to 128 dimensions. We fitted one ridge readout per marker and selected its penalty in spatial folds of the labeled source fields. The end-to-end models shared an encoder across markers and trained for 20 epochs. Within each draw the four objectives used the same initialization, cells, minibatch order and image augmentations.
+
+Six initial draws established the comparison, followed by 40 further draws from the same two isolations. Every fitted model produced its own list. Each marker had equal weight.
+
+The 95% intervals resample training draws and spatial blocks of the held-out acquisition in pairs across objectives. The primary intervals cover both transfer directions jointly within each model setup. The marker intervals cover all 16 marker-by-direction estimates jointly. Placing the training cutoff between adjacent fluorescence measurements gave both targets exactly the same positive cells. In the fixed-feature experiment the difference between the 20% and 1% gains was then 8.22 and 9.61 hits. [Replication and boundary checks](data/replication.csv) · [Per-marker estimates](data/markers.csv) · [Candidate pools](data/screen_populations.csv)
+
+The numerical tables and plotting code are included. [Reproduce the analysis](REPRODUCE.md) · [Guide to the tables](data/README.md) · [Training-target figure (PDF)](figures/training-targets.pdf) · [Marker figure (PDF)](figures/markers.pdf)

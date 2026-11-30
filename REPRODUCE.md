@@ -1,0 +1,53 @@
+# Reproduce the screen
+
+The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/final-cell-screening/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields. It ranks all 6,538 cells in the opposite preparation and counts hits among the 96 selected. The notebook runs on a CPU using the real cell features included in `notebooks/cd3_screen.npz`.
+
+## Fixed-feature experiment
+
+Download [cell-screening-inputs.zip](https://github.com/yyttim/predict-then-select/releases/download/cell-screening-final-2026/cell-screening-inputs.zip) (301 MB). It contains the marker, cell ID, measured fluorescence, field, spatial block and fitting split, together with features from each of the two source-trained encoders.
+
+```sh
+python -m pip install -r requirements.txt
+python reproduce.py cell-screening-inputs.zip --out reproduced --jobs 4
+python permute_grades.py cell-screening-inputs.zip --out reproduced --jobs 4
+python plot.py
+```
+
+The reference CPU environment used Python 3.13.4. Both fitting scripts accept the ZIP or its extracted directory and verify the input checksums. They use 40 matched draws of 64 fields for each marker and three spatial folds to choose a ridge penalty from the training cells. Each fitted readout ranks all cells in the opposite preparation. The observed top tenth of each test preparation supplies the hits.
+
+| Output | Contents |
+| --- | --- |
+| `cutoff_curve.csv`, `marker_curve.csv` | Mean hits over eight markers and estimates for each marker at the six cutoffs. |
+| `interaction.csv`, `baselines.csv` | Difference in gains between the two cutoff endpoints and comparisons with raw regression and top-decile binary training. |
+| `shortlist_changes.csv` | Number of nominees exchanged and the measured high-expression cells entering and leaving each matched 96-cell list. |
+| `grade_permutation.csv`, `pairing_by_cutoff.csv` | Correct and shuffled intensity pairings compared at the same gate-specific ridge penalty. Shuffles are made across all high cells or within individual fields. |
+
+The 1,999 paired resamples vary training draws and spatial blocks in the target preparation. Each spatial resample recomputes both the measured top tenth and the available nominations. The two interaction intervals jointly cover both transfer directions. Figure source tables and full numerical results are in [data](data/README.md).
+
+## Fine-tuned CNN-ViT
+
+To verify the published neural-network results directly, run
+
+```sh
+python verify_network.py --out reproduced
+```
+
+This command recounts all 2,560 lists from the bundled image-score rankings, including every spatial resample, and writes `network_cases.csv`, `network_yields.csv` and `network_interaction.csv`.
+
+To retrain the four objectives, download and extract [cell-screening-images.zip](https://github.com/yyttim/predict-then-select/releases/download/cell-screening-final-2026/cell-screening-images.zip) (663 MB). It contains both source-isolation checkpoints, the four directional images of every single-antibody cell and the cell index used by the fixed-feature experiment. Use a CUDA build of PyTorch with bfloat16 support. The study used PyTorch 2.7.0, CUDA 12.8 and an RTX 5090.
+
+```sh
+python finetune.py cell-screening-images --out network-runs
+python evaluate_refits.py cell-screening-images network-runs --out reproduced
+```
+
+The first command trains 320 models for 20 epochs. Each completed model leaves its optical scores in `network-runs` and an interrupted run resumes from the next unfinished model. For a single training draw, add `--sources 0 --draws 0`. The evaluation command consumes a complete set of runs and rebuilds the shortlist archive before computing the paired estimates. To regenerate the four frozen feature matrices from the same images, checkpoints and stored source-only projections, use `python extract_features.py cell-screening-images --out reproduced/features`. The resulting directory is accepted by `reproduce.py` and `permute_grades.py`.
+
+## Inputs
+
+| Release file | SHA-256 |
+| --- | --- |
+| `cell-screening-inputs.zip` | `e1fae9777c8ddeb92ce5153ef5d0207f8b99ec767b74eb123ceba350726e97c5` |
+| `cell-screening-images.zip` | `c4b1b90868d15f25d30d3dc2eed61a79f1b84c3395c7ec0e01881043cf6a9104` |
+
+The original 28 × 28 BSCCMNIST microscopy data are distributed under CC0. We used the single-antibody unmixed measurements. The pretrained network uses antibody-cocktail data from its own source isolation. Its 256-dimensional cell embedding was standardized, augmented with 384 radial basis functions and projected to 128 dimensions using source-cocktail cells. [BSCCM data](https://doi.org/10.5061/dryad.sxksn038s) · [Reference network and license](vendor/README.md)

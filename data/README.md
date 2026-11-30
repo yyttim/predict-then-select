@@ -1,0 +1,23 @@
+# Study tables
+
+Source 0 denotes training on isolation A and screening isolation B. Source 1 reverses the roles. The test set for each marker is its complete single-antibody preparation. The measured top tenth of that preparation defines the hits.
+
+| Table | Contents |
+| --- | --- |
+| [Cutoff curve](cutoff_curve.csv) | Mean hits per 96 cells for the quantitative and binary readouts at six training cutoffs. Intervals on their difference cover all six cutoffs and both directions. |
+| [Shortlist changes](shortlist_changes.csv) | Number of cells exchanged between matched lists and the measured high cells entering and leaving. |
+| [Baseline comparisons](baselines.csv) | Upper-20% quantitative regression minus raw regression or binary top-decile regression. Intervals cover the four comparisons jointly. |
+| [Whole-pool metrics](whole_pool.csv) | Mean whole-pool Spearman correlation, AUROC for measured high status, and hits per 96, for the same fitted models. |
+| [Individual markers](markers.csv) | The quantitative-minus-binary gain at each training cutoff and the difference between the two gains. Intervals on that difference cover all eight markers in both directions. |
+| [Label support](label_support.csv) | Median number of cells and fields carrying a strictly positive log excess. The field share is the largest sum of excess in a field divided by the sum across all labeled cells. |
+| [Grade permutation](grade_permutation.csv) | Observed, shuffled and binary targets compared at the same ridge penalty within each cutoff. Each shuffle scheme either mixes cells across fields or only within a field. Intervals cover twelve contrasts per scheme. |
+| [Pairing by cutoff](pairing_by_cutoff.csv) | Change in the observed, shuffled and binary contrasts on moving from the upper 1% to the upper 20%. Intervals cover six contrasts per scheme. |
+| [Replication](replication.csv) | The change in the quantitative-minus-binary advantage between 20% and 1%, for each training design and cutoff convention. The final column gives the number of intervals covered together. |
+| [Fine-tuned network results](network_yields.csv) | Hits per 96 for every marker and for the eight-marker mean across 40 matched field draws. Intervals in this table are pointwise. |
+| [Fine-tuned network comparisons](network_contrasts.csv) | Quantitative minus binary supervision at each cutoff and the difference between those gains. Intervals cover the four within-cutoff comparisons together and the two transfer-direction interactions together. |
+| [Paired comparison of training setups](model_comparison.csv) | Difference in the cutoff interaction between the fine-tuned network and the fixed-feature readout, fitted and evaluated on the same cells. |
+| [Training size](training_size.csv) | The cutoff interaction under nested training draws of up to 64, 256 or 1,024 fields, or all available fitting fields. Intervals cover eight size-by-direction combinations. |
+| [Screening capacity](selection_size.csv) | The cutoff interaction at three selection fractions. Effects are percentage points in precision, with intervals covering six fraction-by-direction combinations. |
+| [Candidate pools](screen_populations.csv) | Number of distinct cells and number in the measured top tenth for every marker and test isolation. |
+
+The main fixed-feature comparison averages 40 field draws. The training-size series follows the six initial draws and counts an all-fields fit once. At 1,024 fields two source preparations have already exhausted their fitting fields. Each spatial resample recomputes both the measured high group and the shortlist.

@@ -3,5 +3,6 @@
 *.pdf binary
 *.zip binary
 *.gz binary
+*.npz binary
 vendor/reference_model.py -text
 vendor/LICENSE -text

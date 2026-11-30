@@ -1,0 +1,87 @@
+"""Rebuild the fixed optical features from the two source encoders and saved projections."""
+
+import argparse
+import hashlib
+import json
+import shutil
+from pathlib import Path
+
+import numpy as np
+import torch
+from scipy.spatial.distance import cdist
+
+from vendor.reference_model import OptimizedHybridMultiTaskModel
+
+
+def project(embeddings, mapping):
+    x = embeddings.copy()
+    x -= mapping["h_mean"].astype(x.dtype)
+    x /= mapping["h_scale"].astype(x.dtype)
+    np.clip(x, -9, 9, out=x)
+    distance = cdist(x, mapping["kernel_centers"], metric="sqeuclidean")
+    radial = np.exp(-mapping["kernel_gamma"] * distance).astype(np.float32)
+    radial -= mapping["kernel_mean"].astype(radial.dtype)
+    radial /= mapping["kernel_scale"].astype(radial.dtype)
+    expanded = np.column_stack((x, radial))
+    return ((expanded - mapping["center"]) @ mapping["projection"]).astype(np.float32)
+
+
+@torch.inference_mode()
+def extract(inputs, out):
+    out.mkdir(parents=True, exist_ok=True)
+    source = json.loads((inputs / "manifest.json").read_text())
+    files = []
+    for b in (0, 1):
+        row_file = f"batch{b}_rows.npz"
+        shutil.copyfile(inputs / row_file, out / row_file)
+        files.append(row_file)
+        net = OptimizedHybridMultiTaskModel(num_proteins=6).cuda().eval()
+        state = torch.load(
+            inputs / f"encoder{b}.pt", weights_only=True, map_location="cpu"
+        )
+        net.load_state_dict(state["state"])
+        with np.load(
+            Path(__file__).parent / "data/feature_maps" / f"encoder{b}.npz"
+        ) as archive:
+            mapping = dict(archive)
+        for c in (0, 1):
+            images = np.load(inputs / f"batch{c}_images.npy", mmap_mode="r")
+            name = f"encoder{b}_batch{c}.npy"
+            result = np.lib.format.open_memmap(
+                out / name, mode="w+", dtype=np.float32, shape=(len(images), 128)
+            )
+            for i in range(0, len(images), 1024):
+                embeddings = []
+                for part in range(i, min(i + 1024, len(images)), 256):
+                    x = torch.tensor(
+                        images[part : part + 256], dtype=torch.float32, device="cuda"
+                    )
+                    x.div_(255).sub_(0.5).div_(0.5)
+                    embeddings.append(
+                        net(x, return_features=True)[2]["shared_features"].cpu().numpy()
+                    )
+                block = project(np.concatenate(embeddings), mapping)
+                result[i : i + len(block)] = block
+            del result
+            files.append(name)
+            print(name, flush=True)
+    hashes = {}
+    for name in files:
+        with (out / name).open("rb") as f:
+            hashes[name] = hashlib.file_digest(f, "sha256").hexdigest()
+    (out / "manifest.json").write_text(
+        json.dumps(
+            {"format": 1, "markers": source["markers"], "sha256": hashes}, indent=2
+        )
+    )
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("inputs", type=Path, help="Extracted cell-screening-images bundle")
+    cli.add_argument("--out", type=Path, default=Path("reproduced/features"))
+    args = cli.parse_args()
+    torch.set_num_threads(3)
+    torch.backends.cuda.matmul.allow_tf32 = False
+    torch.backends.cudnn.allow_tf32 = False
+    extract(args.inputs, args.out)
