@@ -6,11 +6,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from threadpoolctl import threadpool_limits
-
 from prepare import MARKERS
 from study import METHODS, SEEDS, high_group, hits, ridge, sha
-
+from threadpoolctl import threadpool_limits
 
 MENU = ("raw", "B10", "Z10", "Z20")
 COLUMNS = [METHODS.index(method) for method in MENU]
@@ -149,7 +147,7 @@ def summarize(choices, prior_results, out):
     rows = []
     for i, method in enumerate(names):
         lo, hi = np.quantile(reps[:, i], [0.025, 0.975])
-        row = dict(method=method, hits=estimates[i], hits_lo=lo, hits_hi=hi)
+        row = {"method": method, "hits": estimates[i], "hits_lo": lo, "hits_hi": hi}
         if i:
             delta = differences[i - 1]
             half = multiplier * sd[i - 1]

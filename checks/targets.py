@@ -31,6 +31,7 @@ CUTOFFS = (20, 1)
 SCALES = ("binary", "log", "raw", "percentile")
 TARGET_NAMES = tuple(f"{scale}_{q}" for q in CUTOFFS for scale in SCALES) + (
     "raw",
+    "full_log",
     "binary10_ridge",
     "binary10_logistic",
 )
@@ -127,7 +128,7 @@ def fit_and_screen(task):
             take, folds = field_draw(training, seed, marker)
             y = training["fluorescence"][take]
             binary10 = fluorescence_targets(y)[:, MAIN_TARGETS.index("gate10%")]
-            targets = np.column_stack([scale_targets(y), y, binary10])
+            targets = np.column_stack([scale_targets(y), y, np.log(y), binary10])
             ridge, _ = ridge_readouts(x[take], targets, folds)
             logistic = logistic_readout(x[take], binary10, folds)
             coefs.append(np.column_stack([ridge, logistic]))
@@ -206,6 +207,44 @@ def write_results(macro, metrics, out):
     )
 
     refs = macro[:, :, BASELINE_INDEX]
+    # Cross the regression scale with the part of the fluorescence range retained.
+    pairs = [
+        ("raw_20", "raw"),
+        ("log_20", "full_log"),
+        ("full_log", "raw"),
+        ("log_20", "raw_20"),
+    ]
+    rows = []
+    for target, control in pairs:
+        first = macro[:, :, TARGET_NAMES.index(target)]
+        second = macro[:, :, TARGET_NAMES.index(control)]
+        lower, upper = family_bounds((first - second).T)
+        for b in (0, 1):
+            rows.append(
+                (
+                    b,
+                    target,
+                    control,
+                    first[b, 0],
+                    second[b, 0],
+                    first[b, 0] - second[b, 0],
+                    lower[b],
+                    upper[b],
+                )
+            )
+    pd.DataFrame(
+        rows,
+        columns=[
+            "source",
+            "target",
+            "control",
+            "target_hits",
+            "control_hits",
+            "gain",
+            "lo",
+            "hi",
+        ],
+    ).to_csv(out / "regression_scale.csv", index=False)
     rows = [
         (b, method, *metrics[b, i])
         for b in (0, 1)
