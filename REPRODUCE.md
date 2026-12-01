@@ -1,6 +1,6 @@
 # Reproduce the screen
 
-The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-final/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields and ranks all 6,538 cells in the other preparation. It rebuilds the pairing-strength curves from 6,400 saved marker-by-draw results and recounts 2,560 lists from all 320 fine-tuned networks. The notebook runs on a CPU.
+The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v6/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields and ranks all 6,538 cells in the other preparation. It rebuilds the pairing-strength curves from 6,400 saved marker-by-draw results and recounts 2,560 lists from all 320 fine-tuned networks. The notebook runs on a CPU.
 
 ## Fixed-feature experiment
 
@@ -49,19 +49,20 @@ After running the grade-budget, finite-sample and decision experiments above, pl
 
 ```sh
 python -m checks.channels.plot --dose reproduced/grade-dose/curve.csv --simulation reproduced/grade-channel/summary.csv --output reproduced/figures/grade-support.pdf
-python -m checks.decision.plot decision-results/means.csv reproduced/figures/decision-budget.pdf
+python -m checks.decision.plot decision-results/means.csv reproduced/figures/decision-budget.pdf --spo spo-budget-results/decision_spo_budget_yields.csv
 ```
 
 To reproduce the measured pairing-strength figure, the score-gap analysis and the shortlist-capacity comparison, run:
 
 ```sh
 python -m checks.channels.partial_pairing cell-screening-inputs.zip --out reproduced/partial --jobs 4
+python -m checks.channels.ensemble cell-screening-inputs.zip --out reproduced/ensemble --jobs 4
 python -m checks.channels.plot_pairing reproduced/partial/partial_pairing.csv reproduced/figures
 python -m checks.channels.boundary cell-screening-inputs.zip --out reproduced/boundary --jobs 4
 python -m checks.capacity cell-screening-inputs.zip --out reproduced/capacity --jobs 4
 ```
 
-The [SPO+ comparison](checks/decision/SPO.md) starts from the same reference fits as the precision ramp. The [waveform check](data/external_optical/waveform_sensitivity.md) rebuilds both brightfield eligibility rules from the five public acquisitions.
+The [SPO+ comparison](checks/decision/SPO.md) starts from the same reference fits as the precision ramp. It covers three label budgets for binary costs and an upper-fifth continuous payoff at 64 fields. Use its budget command before rebuilding the four-curve decision figure above. The [waveform check](data/external_optical/waveform_sensitivity.md) rebuilds both brightfield eligibility rules from the five public acquisitions.
 
 ## Independent studies
 
@@ -72,6 +73,8 @@ The [grade-weight comparison](data/grade_weight/README.md) uses a common penalty
 The [RNA-to-protein replication](checks/external_cite/README.md) starts from the public day-0 blood-cell data and holds out each of eight donors. The [brightfield replication](checks/external_optical/README.md) uses three complete evaluation acquisitions from an independent sorting study. Both directories give the original source files, preparation steps and commands to regenerate the 96-cell results.
 
 ## Fine-tuned CNN-ViT
+
+The original four-target comparison fixes training at 20 epochs. The [source-validated duration check](data/early_stopping/README.md) chooses among 5, 10, 20 and 30 epochs on disjoint spatial blocks within each 64-field draw, then refits on all of its acquired cells.
 
 To verify the published neural-network results directly, run
 
