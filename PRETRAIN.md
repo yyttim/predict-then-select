@@ -51,3 +51,32 @@ python pretrain_encoder.py fit cocktail/batch1.npz --checkpoint cell-screening-i
 ```
 
 A repeat starting from the original cocktail inputs selected epochs 66 and 68 again. With the newly trained encoders, upper-fifth grading gained 5.68 and 5.40 hits per list over matched binary labels. Upper-hundredth grading lost 3.12 and 4.62. The resulting differences between training ranges were 8.80 and 10.02 hits per 96, versus 8.78 and 10.16 using the released weights.
+
+## Quarter-field pretraining
+
+We varied the number of fields with measured cocktail fluorescence while keeping the encoder architecture and the downstream 128-component readout fixed. A quarter of the eligible fields on each source slide was sampled across its 48 spatial blocks. All cells in those fields contributed their six fluorescence targets. Each epoch cycled through shuffled copies of the labeled subset to match the full-data refit's number of examples, updates and learning-rate schedule. The 128-component map used images from all eligible source cocktail cells.
+
+| Source | Labeled fields / eligible fields | Labeled cells / eligible cells | Epochs | Updates |
+| --- | ---: | ---: | ---: | ---: |
+| A | 441 / 1,764 | 1,970 / 7,727 | 66 | 4,026 |
+| B | 1,172 / 4,688 | 5,125 / 20,178 | 68 | 10,744 |
+
+To reproduce the [quarter-field objective comparison](data/objective_families/quarter_pretraining.csv) with the original weights, download [quarter-encoders.zip](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v9/quarter-encoders.zip) and the [candidate images](https://github.com/yyttim/predict-then-select/releases/download/cell-screening-final-2026/cell-screening-images.zip). The encoder ZIP includes both source checkpoints, both fitted maps and the source cell and field selections. Its SHA-256 is `7251998170d83009185d2a908030b6f88719b40a2a94eb779ef153bf5cecea3a`.
+
+```sh
+python -m zipfile -e quarter-encoders.zip quarter-encoders
+python -m zipfile -e cell-screening-images.zip cell-screening-images
+python extract_features.py cell-screening-images --encoders quarter-encoders --maps quarter-encoders --out quarter-features
+python -m checks.objective_families quarter-features --out quarter-results --jobs 4
+```
+
+To repeat training, first prepare the two cocktail cell banks as above. The selection files specify exactly which cells supply training labels. The training program checks their IDs against the corresponding source bank.
+
+```sh
+python -m checks.pretrain_subset cocktail/batch0.npz quarter-encoders/selection0.npz --out refit
+python -m checks.pretrain_subset cocktail/batch1.npz quarter-encoders/selection1.npz --out refit
+python extract_features.py cell-screening-images --encoders refit --maps refit --out refit-features
+python -m checks.objective_families refit-features --out refit-results --jobs 4
+```
+
+In a fresh refit, the source fluorescence means and standard deviations matched exactly. On cocktail cells from held spatial blocks, the archived and refit encoders gave six-channel standardized root-mean-square errors of 0.810 and 0.804 in A, and 0.841 and 0.842 in B. The released weights fix the particular trained models used for the reported downstream yields.
