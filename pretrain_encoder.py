@@ -196,16 +196,16 @@ def fit_map(training):
     values, vectors = np.linalg.eigh(expanded.T @ expanded / len(expanded))
     ev = values[::-1][:128]
     projection = vectors[:, ::-1][:, :128] / np.sqrt(ev + 0.02 * ev.mean())
-    return dict(
-        center=center,
-        projection=projection,
-        kernel_centers=centers,
-        kernel_gamma=gamma,
-        h_mean=standard.mean_,
-        h_scale=standard.scale_,
-        kernel_mean=kernel_scale.mean_,
-        kernel_scale=kernel_scale.scale_,
-    )
+    return {
+        "center": center,
+        "projection": projection,
+        "kernel_centers": centers,
+        "kernel_gamma": gamma,
+        "h_mean": standard.mean_,
+        "h_scale": standard.scale_,
+        "kernel_mean": kernel_scale.mean_,
+        "kernel_scale": kernel_scale.scale_,
+    }
 
 
 def fit(data, out, checkpoint, device):
@@ -245,13 +245,13 @@ def fit(data, out, checkpoint, device):
             images, targets, eligible, np.zeros_like(held), epoch
         )
         torch.save(
-            dict(
-                state={k: v.cpu() for k, v in model.state_dict().items()},
-                seed=SEED,
-                epoch=epoch,
-                mu=mu.tolist(),
-                sd=sd.tolist(),
-            ),
+            {
+                "state": {k: v.cpu() for k, v in model.state_dict().items()},
+                "seed": SEED,
+                "epoch": epoch,
+                "mu": mu.tolist(),
+                "sd": sd.tolist(),
+            },
             out / f"encoder{source}.pt",
         )
     mapping = fit_map(embeddings(model, images)[eligible])

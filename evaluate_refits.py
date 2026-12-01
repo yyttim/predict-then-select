@@ -13,7 +13,8 @@ METHODS = ("gate20%", "cens_log20%", "gate1%", "cens_log1%")
 
 
 def build_shortlists(inputs, scores, output):
-    markers = json.loads((inputs / "manifest.json").read_text())["markers"]
+    manifest = json.loads((inputs / "manifest.json").read_text())
+    markers = manifest["markers"]
     packed = {
         "format": 1,
         "masks": SEEDS,
@@ -23,6 +24,8 @@ def build_shortlists(inputs, scores, output):
     }
     sizes = np.empty((2, len(markers)), dtype=int)
     for b in (0, 1):
+        source_hash = None
+        original = manifest.get("sha256", {}).get(f"encoder{b}.pt", "")
         with np.load(inputs / f"batch{1 - b}_rows.npz") as rows:
             ids, measured, tags, blocks = [
                 rows[k] for k in ("ids", "fluorescence", "marker", "block")
@@ -39,9 +42,20 @@ def build_shortlists(inputs, scores, output):
             for k, method in enumerate(METHODS):
                 file = scores / f"b{b}_d{m:02}_{method}.npz"
                 with np.load(file) as result:
+                    encoder_hash = str(result.get("encoder_sha256", original))
+                    if source_hash is not None and encoder_hash != source_hash:
+                        raise ValueError(
+                            f"Source {b} has scores from different starting encoders"
+                        )
+                    source_hash = encoder_hash
                     np.testing.assert_array_equal(result["ids"], ids)
                     assert result["seed"].item() == seed
                     prediction = result["scores"]
+                    if (
+                        prediction.shape != ids.shape
+                        or not np.isfinite(prediction).all()
+                    ):
+                        raise ValueError(f"Invalid candidate scores in {file}")
                 for idx, table in zip(pools, ranks):
                     table[m, k] = np.lexsort((ids[idx], -prediction[idx]))
         for j, (idx, table) in enumerate(zip(pools, ranks)):

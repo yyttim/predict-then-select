@@ -27,8 +27,10 @@ def project(embeddings, mapping):
 
 
 @torch.inference_mode()
-def extract(inputs, out):
+def extract(inputs, out, encoders=None, maps=None):
     out.mkdir(parents=True, exist_ok=True)
+    map_dir = maps or encoders or Path(__file__).parent / "data/feature_maps"
+    encoder_dir = encoders or inputs
     source = json.loads((inputs / "manifest.json").read_text())
     files = []
     for b in (0, 1):
@@ -37,12 +39,10 @@ def extract(inputs, out):
         files.append(row_file)
         net = OptimizedHybridMultiTaskModel(num_proteins=6).cuda().eval()
         state = torch.load(
-            inputs / f"encoder{b}.pt", weights_only=True, map_location="cpu"
+            encoder_dir / f"encoder{b}.pt", weights_only=True, map_location="cpu"
         )
         net.load_state_dict(state["state"])
-        with np.load(
-            Path(__file__).parent / "data/feature_maps" / f"encoder{b}.npz"
-        ) as archive:
+        with np.load(map_dir / f"encoder{b}.npz") as archive:
             mapping = dict(archive)
         for c in (0, 1):
             images = np.load(inputs / f"batch{c}_images.npy", mmap_mode="r")
@@ -80,8 +80,16 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("inputs", type=Path, help="Extracted cell-screening-images bundle")
     cli.add_argument("--out", type=Path, default=Path("reproduced/features"))
+    cli.add_argument(
+        "--encoders",
+        type=Path,
+        help="Directory of optional source checkpoints and maps",
+    )
+    cli.add_argument(
+        "--maps", type=Path, help="Override the directory of source projection maps"
+    )
     args = cli.parse_args()
     torch.set_num_threads(3)
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
-    extract(args.inputs, args.out)
+    extract(args.inputs, args.out, args.encoders, args.maps)

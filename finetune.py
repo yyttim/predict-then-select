@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -108,7 +109,7 @@ def score(model, images, tags):
     return result
 
 
-def run(inputs, out, sources, draws, methods):
+def run(inputs, out, sources, draws, methods, encoders=None):
     manifest = json.loads((inputs / "manifest.json").read_text())
     if manifest["format"] != 1:
         raise ValueError("Unsupported image bundle")
@@ -118,6 +119,20 @@ def run(inputs, out, sources, draws, methods):
                 raise ValueError(f"Input checksum failed for {name}")
     out.mkdir(parents=True, exist_ok=True)
     for b in sources:
+        name = f"encoder{b}.pt"
+        checkpoint = (encoders or inputs) / name
+        original = manifest["sha256"][name]
+        encoder_hash = original
+        if encoders is not None:
+            with checkpoint.open("rb") as f:
+                encoder_hash = hashlib.file_digest(f, "sha256").hexdigest()
+        for saved in out.glob(f"b{b}_d*_*.npz"):
+            with np.load(saved) as prior:
+                trained_from = str(prior.get("encoder_sha256", original))
+                if trained_from != encoder_hash:
+                    raise ValueError(
+                        f"{saved} uses a different encoder. Use a separate --out directory."
+                    )
         with np.load(inputs / f"batch{b}_rows.npz") as bank:
             source = dict(bank)
         with np.load(inputs / f"batch{1 - b}_rows.npz") as bank:
@@ -133,13 +148,16 @@ def run(inputs, out, sources, draws, methods):
                 if path.exists():
                     with np.load(path) as prior:
                         np.testing.assert_array_equal(prior["ids"], candidate_ids)
-                        assert (
-                            prior["seed"].item() == seed
-                            and np.isfinite(prior["scores"]).all()
-                        )
+                        saved_scores = prior["scores"]
+                        if (
+                            prior["seed"].item() != seed
+                            or saved_scores.shape != candidate_ids.shape
+                            or not np.isfinite(saved_scores).all()
+                        ):
+                            raise ValueError(f"Invalid saved fit in {path}")
                     continue
                 net = train(
-                    inputs / f"encoder{b}.pt",
+                    checkpoint,
                     47021 + 733 * b + seed,
                     images,
                     source["marker"][ix],
@@ -147,8 +165,14 @@ def run(inputs, out, sources, draws, methods):
                     counts,
                 )
                 scores = score(net, test_images, candidate_markers)
-                tmp = path.with_suffix(".partial.npz")
-                np.savez_compressed(tmp, ids=candidate_ids, scores=scores, seed=seed)
+                tmp = path.with_name(f".{path.stem}.{os.getpid()}.npz")
+                np.savez_compressed(
+                    tmp,
+                    ids=candidate_ids,
+                    scores=scores,
+                    seed=seed,
+                    encoder_sha256=encoder_hash,
+                )
                 tmp.replace(path)
                 print(f"Source {b}, draw {draw}, {method}", flush=True)
 
@@ -157,6 +181,9 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("inputs", type=Path, help="Extracted cell-screening-images bundle")
     cli.add_argument("--out", type=Path, default=Path("network-runs"))
+    cli.add_argument(
+        "--encoders", type=Path, help="Directory of optional source checkpoints"
+    )
     cli.add_argument("--sources", type=int, choices=(0, 1), nargs="+", default=(0, 1))
     cli.add_argument(
         "--draws", type=int, choices=range(40), nargs="+", default=range(40)
@@ -166,4 +193,4 @@ if __name__ == "__main__":
     torch.set_num_threads(2)
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
-    run(args.inputs, args.out, args.sources, args.draws, args.methods)
+    run(args.inputs, args.out, args.sources, args.draws, args.methods, args.encoders)

@@ -49,3 +49,5 @@ To regenerate the maps for the released weights, use the checkpoints from the ex
 python pretrain_encoder.py fit cocktail/batch0.npz --checkpoint cell-screening-images/encoder0.pt --out maps
 python pretrain_encoder.py fit cocktail/batch1.npz --checkpoint cell-screening-images/encoder1.pt --out maps
 ```
+
+A repeat starting from the original cocktail inputs selected epochs 66 and 68 again. With the newly trained encoders, upper-fifth grading gained 5.68 and 5.40 hits per list over matched binary labels. Upper-hundredth grading lost 3.12 and 4.62. The resulting differences between training ranges were 8.80 and 10.02 hits per 96, versus 8.78 and 10.16 using the released weights.
