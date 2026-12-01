@@ -2,15 +2,15 @@
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Run the screening experiment in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v2/notebooks/cell_screening.ipynb) · [Reproduce the full study](REPRODUCE.md)
+[Run the screening experiment in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v3/notebooks/cell_screening.ipynb) · [Reproduce the full study](REPRODUCE.md)
 
 A microscopy screen has 96 follow-up places for thousands of cells. In an image model with fixed features and 64 labeled fields per marker, retaining intensities for the brightest fifth of training cells yielded five to six more high-expression cells per list than a binary label at the same cutoff. For the brightest hundredth, the binary label yielded more hits.
 
-We studied eight surface markers in the 28 × 28 BSCCMNIST data. For each marker, a model scored every cell in a different acquisition using only its label-free images. We counted how many of the 96 selected cells belonged to the brightest tenth of that marker's test preparation. Across the two acquisitions, the candidate pools contained 312,590 single-stained white blood cells. [BSCCM dataset](https://doi.org/10.5061/dryad.sxksn038s) · [Image model](https://doi.org/10.1007/978-3-032-31666-0_41)
+We studied eight surface markers in the 28 × 28 BSCCMNIST data. The specimens were stained and fixed. Each model ranked an entire slide in the other isolation using transmitted-light images alone. We counted how many of the 96 selected cells belonged to the brightest tenth of that marker's test preparation. Across the two acquisitions, the candidate pools contained 312,590 single-stained white blood cells. [BSCCM dataset](https://doi.org/10.5061/dryad.sxksn038s) · [Image model](https://doi.org/10.1007/978-3-032-31666-0_41)
 
 ## What the target asks the model to learn
 
-At each training cutoff, the **binary target** records whether a cell reaches the cutoff. The **quantitative target** records how far its log fluorescence exceeds the cutoff, assigning zero to all cells below it. Both readouts use the same image features, training cells and squared-error loss. The cutoff changes only the supervision. A hit always means the measured top 10% at test time.
+At each training cutoff, the **binary target** records whether a cell reaches the cutoff. The **quantitative target** records how far its log fluorescence exceeds the cutoff, assigning zero to all cells below it. Both readouts use the same image features, training cells and squared-error loss. The cutoff changes only the supervision. In the main screen a hit means the measured top 10% at test time.
 
 ![Hits per 96 selected cells for the two training targets and raw fluorescence regression](figures/training-targets.png)
 
@@ -34,7 +34,9 @@ With a fixed ridge penalty, giving every above-cutoff cell its group's mean exce
 
 ![Hits gained by pairing each cell with its measured intensity, compared with shuffling across or within microscope fields](figures/pairing.png)
 
-Keeping the upper-20% gate and every training image fixed, we revealed numerical grades for only as many positives as in the upper-1% group. The gain fell to 0.63 and 0.60 hits per 96, then rose to 5.64 and 5.43 as all grades were restored. Adding just a second binary threshold recovered 58% and 64% of the wide-range gain. A controlled two-stratum experiment held gate prevalence and sample size fixed and changed how informative the positive grades were. [Grade-budget controls](data/graded_support/README.md) · [Finite-sample result and simulations](data/grade_channel/README.md)
+Keeping the upper-20% gate and every training image fixed, we revealed numerical grades for only as many positives as in the upper-1% group. The gain fell to 0.63 and 0.60 hits per 96, then rose to 5.64 and 5.43 as all grades were restored. Adding a second gate recovered roughly 60% of the gain. Giving the two upper bands their observed mean levels brought the coarse target within 1.53 and 1.44 hits of the full target. [Grade-budget controls](data/graded_support/README.md) · [Finite-sample result and simulations](data/grade_channel/README.md)
+
+Pulling each bright cell’s excess halfway toward its group mean preserved about 95% of the wide-range benefit in both directions. It also reduced the cost of grading the top 1%. The comparison holds the positive cells and ridge penalty fixed. [Grade-weight comparison](data/grade_weight/README.md)
 
 ## Variation across markers and training settings
 
