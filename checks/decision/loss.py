@@ -29,12 +29,13 @@ def ramp_loss(score, labels, k):
     )
 
 
-def solve_majorant(x, labels, pos, k, penalty, warm):
-    """Exact convex CCCP subproblem, with certified separation of omitted rows."""
+def solve_majorant(x, labels, pos, k, penalty, warm, *, anchor=None):
+    """Solve a convex top-k majorant and check omitted rows against the dual bound."""
     n, d = x.shape
     score = warm + 1.0 - labels
     pool = np.union1d(pos, largest(score, min(n, max(k * 2, 80))))
-    anchor = x[pos].mean(axis=0)
+    if anchor is None:
+        anchor = x[pos].mean(axis=0)
     opts = clarabel.DefaultSettings()
     opts.max_threads = 1
     opts.verbose = False

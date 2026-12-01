@@ -1,0 +1,13 @@
+source,method,hits96
+0,graded_spo_original,33.709375
+0,graded_spo_wide,34.5125
+0,graded_spo_extended,34.521875
+0,binary_spo_wide,38.79375
+0,binary_ridge,44.762499999999996
+0,graded_ridge,46.134375000000006
+1,graded_spo_original,34.89999999999999
+1,graded_spo_wide,37.8625
+1,graded_spo_extended,37.865624999999994
+1,binary_spo_wide,37.846875000000004
+1,binary_ridge,45.703125
+1,graded_ridge,47.490625

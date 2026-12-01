@@ -6,6 +6,14 @@ On the original penalty grid, uniform-oracle SPO+ recovered 38.58 and 36.83 hits
 
 With the wider penalty grid, uniform-oracle SPO+ recovered 38.79 and 37.85 hits. Its differences from binary ridge were −5.97 [−8.39, −3.54] and −7.86 [−9.89, −5.83]. Both direct-training objectives transferred fewer hits than binary ridge on average under this field budget. [Wider-grid yields](../../data/decision_spo_wide_yields.csv) · [Wider-grid differences](../../data/decision_spo_wide_contrasts.csv)
 
+## Label budgets and payoffs
+
+Using all source fields, uniform-tie binary SPO+ had a certified constant optimum for seven of eight markers when training on A and all eight when training on B. Within a constant-score list, expected hits equal 96 times the held hit fraction. The mean yields were 13.78 and 9.60, against 60.13 and 54.00 for binary ridge. A constant optimum occurs exactly when the mean feature vector of the source positives can be formed by a mixture of negative feature vectors with weights summing to one and each at most 1/k. This statement applies to the uniform optimal-oracle rule below. [Budget results](../../data/decision_spo_budget_yields.csv) · [Paired uncertainty](../../data/decision_spo_budget_contrasts.csv)
+
+We separately changed the payoff at 64 fields to positive log excess above the upper-20% gate, normalized to mean one within the gate. Training now rewards total graded response. Evaluation still counts each selected top-decile cell once. For true reward vector z, the oracle averages over the size-k lists maximizing the sum of z. Writing o for its mean selection weights (sum one), the per-place SPO+ loss is the mean of the largest k entries of s−z, plus oᵀ(z−s). Graded-payoff SPO+ on the wide grid recovered 34.51 and 37.86 hits, against 46.13 and 47.49 for ridge on the same target. Relative to wide-grid binary SPO+, the differences were −4.28 and +0.02. [Yields](../../data/decision_graded_spo_yields.csv) · [Paired comparisons](../../data/decision_graded_spo_contrasts.csv)
+
+For the continuous payoff, 585 of 640 draws selected the largest penalty in the common wide grid. We then added larger decades until the loss-augmented oracle used only minimum-payoff rows in every full fit, inner fit and its validation scores, evaluated in the limiting direction. Beyond that range each fitted slope rescales without changing its ordering. The extended-grid mean hit counts differed from the wide-grid results by less than 0.02 in either direction. The ten fixed-grid and extended comparisons form one paired interval family. The training code records the threshold, selected penalties and global dual gaps for every draw.
+
 ## Which optimum does the surrogate use?
 
 Write `H` for the source positives, `b` for their binary indicators and `Top_k` for the sum of the largest `k` entries. Suppose there are at least `k` positives. Every set of `k` positives earns the same optimal true reward. In Definition 3 of Elmachtoub and Grigas, substitute cost `c = -b`, predicted cost `-s/2`, and a particular true-optimal set `O`. This gives the following SPO+ loss per position. [Smart “Predict, then Optimize”](https://doi.org/10.1287/mnsc.2020.3922)
@@ -29,5 +37,7 @@ After running the [original decision study](README.md), reproduce the two grids 
 ```sh
 python -m checks.decision.spo_study cell-screening-inputs.zip decision-results --out spo-results --jobs 4
 python -m checks.decision.spo_study cell-screening-inputs.zip decision-results --out spo-wide-results --jobs 4 --wide
+python -m checks.decision.spo_budgets cell-screening-inputs.zip decision-results spo-results spo-wide-results --out spo-budget-results --jobs 4
+python -m checks.decision.graded_spo cell-screening-inputs.zip spo-wide-results --out graded-spo-results --jobs 4
 python -m pytest -q checks/decision
 ```

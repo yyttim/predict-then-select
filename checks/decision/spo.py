@@ -16,15 +16,14 @@ def loss(scores, labels, k):
     return augmented[largest(augmented, k)].mean() - scores[high].mean()
 
 
-def certify_zero(x, high, k):
-    """Check zero's subgradient using the capped convex hull of negative rows."""
-    negative = x[~high]
-    if len(negative) < k:
+def capped_hull_contains(rows, anchor, k):
+    """Can weights bounded by 1/k combine these features into the oracle anchor?"""
+    if len(rows) < k:
         return False
-    equality = np.vstack([negative.T, np.ones(len(negative))])
-    target = np.r_[x[high].mean(0), 1.0]
+    equality = np.vstack([rows.T, np.ones(len(rows))])
+    target = np.r_[anchor, 1.0]
     fit = linprog(
-        np.zeros(len(negative)),
+        np.zeros(len(rows)),
         A_eq=equality,
         b_eq=target,
         bounds=(0, 1 / k),
@@ -37,6 +36,11 @@ def certify_zero(x, high, k):
         and fit.x.min() >= -2e-7
         and fit.x.max() <= 1 / k + 2e-7
     )
+
+
+def certify_zero(x, high, k):
+    """Check zero's subgradient for the uniform binary oracle."""
+    return capped_hull_contains(x[~high], x[high].mean(axis=0), k)
 
 
 def fit(x, labels, k, penalty):
