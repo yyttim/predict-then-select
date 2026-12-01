@@ -16,6 +16,7 @@ Source 0 denotes training on isolation A and screening isolation B. Source 1 rev
 | [Half-weight grades versus ordinary regression](grade_channel/pairing_benchmark.csv) | Paired and partially reassigned grades on the same 64-field draws at the 20% gate. Intervals jointly cover both comparisons in both transfers. |
 | [Cutoff curve](cutoff_curve.csv) | Mean hits per 96 cells for the quantitative and binary readouts at six training cutoffs. Intervals on their difference cover all six cutoffs and both directions. |
 | [RankSVM and boosted-tree comparisons](ranking_controls/README.md) | Matched ordinary-regression controls for two additional ranking methods across five source-label budgets. |
+| [Training gates from 1% to 100%](grade_cutoff/README.md) | Absolute binary and graded yields, paired intervals and the largest gain any tested cutoff could give over 20%. |
 | [Widening the gate](gate_width.csv) | Change from 10% to 20% with binary labels or with grades, and the difference between these changes. Units are hits per 96. Intervals jointly cover the six contrasts. |
 | [Source and held cutoff curves](gate_transfer/curves.csv) | Graded minus binary at each training cutoff. Source validation holds out spatial blocks before the opposite isolation is screened. |
 | [Shortlist changes](shortlist_changes.csv) | Number of cells exchanged between matched lists and the measured high cells entering and leaving. |

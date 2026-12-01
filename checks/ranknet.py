@@ -136,7 +136,7 @@ def train_path(x, ranker, penalties=PENALTIES):
             )
         if not np.isfinite(opt.fun) or np.max(np.abs(opt.jac)) > 1e-4:
             raise RuntimeError(
-                f"RankNet optimizer: {opt.message}; gradient={max(abs(opt.jac))}"
+                f"Pairwise optimizer: {opt.message}; gradient={max(abs(opt.jac))}"
             )
         orig = opt.x / scale
         fits.append(basis @ orig)

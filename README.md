@@ -28,7 +28,9 @@ To isolate the value of the readings, we fit two targets at each cutoff using th
 
 Widening the training gate from 10% to 20% cost the binary predictor 4.31 hits in A to B and 3.70 in B to A. The same change gained 0.82 and 1.40 hits for the graded predictor. The interval for the 0.82-hit gain included zero. [Paired gate-width comparisons](data/gate_width.csv)
 
-![Extra hits from grading at each matched cutoff and against two ordinary training targets](figures/training-targets.png)
+Across 13 training cutoffs, the top-fifth target recovered 46.13 and 47.50 hits per 96. The observed maxima were at 20% and 25%. Cutoffs of 15%, 20%, 25% and 30% all came within 0.36 hits of the best on each preparation. [Cutoff sweep and paired bounds](data/grade_cutoff/README.md)
+
+![Held high-expression cells recovered as the training gate varies from the upper 1% to 100%](figures/graded-cutoff-sweep.png)
 
 Four markers showed a 20% gain and a 1% loss in both transfers. The mean 20% gain remained positive after omitting any two of the eight markers. On individual lists, upper-fifth grading beat its matched binary target in 211 and 224 of 320 marker-by-draw comparisons. [Marker effects](data/markers.csv) · [Six-marker panels](data/six_marker_panels.csv)
 

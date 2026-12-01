@@ -57,6 +57,14 @@ python -m checks.marker_panel cell-screening-inputs.zip --out reproduced/marker-
 
 This command counts how often upper-fifth grading won, tied or lost against a matched binary gate, a binary top-decile target and ordinary regression. It also compares choosing a training target separately for each marker with choosing one target using validation precision across all eight. The same four targets and tie order are used throughout. [BSCCM input and outputs](data/marker_panel/README.md)
 
+## Training cutoff
+
+The cutoff sweep compares absolute hit counts at 13 source-defined gates, with the test hit group and 96 places fixed. The output includes bounds on the best grid point's advantage over 20%. [Methods and tables](data/grade_cutoff/README.md)
+
+```sh
+python -m checks.grade_cutoff cell-screening-inputs.zip --out reproduced/grade-cutoff --figures reproduced/figures --jobs 4
+```
+
 ## Mechanism and decision experiments
 
 The accompanying mechanism and decision experiments run independently from the same feature release:

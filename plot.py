@@ -191,14 +191,12 @@ def markers(data, dest):
 
 def gate_transfer(data, dest):
     optical = pd.read_csv(data / "gate_transfer" / "curves.csv")
-    rna = pd.read_csv(data / "gate_transfer" / "rna_curves.csv")
     panels = (
         ("BSCCM, A to B", optical[optical.source == 0]),
         ("BSCCM, B to A", optical[optical.source == 1]),
-        ("RNA, held donor", rna),
     )
     cutoffs = [20, 10, 5, 3, 2, 1]
-    fig, axes = plt.subplots(1, 3, figsize=(WIDTH, 2.06), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(WIDTH, 2.06), sharey=True)
     fig.subplots_adjust(left=0.127, right=0.982, bottom=0.25, top=0.738, wspace=0.19)
     for ax, (title, frame) in zip(axes, panels, strict=True):
         curve = frame.set_index("upper_percent").loc[cutoffs]
@@ -267,61 +265,57 @@ def training_size(data_dir, dest):
 
 
 def objective_families(tables, dest):
-    optical = pd.read_csv(tables / "objective_families/microscopy_yields.csv")
-    rna = pd.read_csv(
-        tables / "external_cite/objective_families/curves.csv", dtype={"labels": str}
-    )
+    data = pd.read_csv(tables / "objective_families/listwise_yields.csv")
     fields = [16, 64, 256, 1024, -1]
-    budgets = ["100", "400", "1600", "6400", "all"]
-    curves = []
-    for source, title in enumerate(("BSCCM, A to B", "BSCCM, B to A")):
-        arm = optical.query("components == 128 and source == @source")
-        y = arm.pivot(index="fields", columns="method", values="hits").loc[fields]
-        curves.append(
-            (title, y, ["16", "64", "256", "1,024", "All"], "Labeled fields per marker")
-        )
-    rna = rna[rna.components == 128].copy()
-    rna["labels"] = rna.labels.replace("-1", "all")
-    y = rna.pivot(index="labels", columns="method", values="hits").loc[budgets]
-    curves.append(
-        (
-            "RNA, held donor",
-            y,
-            ["100", "400", "1.6k", "6.4k", "All"],
-            "Labeled source cells",
-        )
-    )
     styles = [
-        ("Z20", "Upper-fifth regression", TEAL, "o", "-"),
-        ("classify10", "Hit classification", "#4e6086", "s", "--"),
-        ("RankNet", "Pairwise ranking", RUST, "^", "-."),
+        ("raw", "Ordinary regression", INK, "D", "-"),
+        ("classify10", "Hit classification", "#526995", "s", "--"),
+        ("RankNet", "Pairwise RankNet", RUST, "^", "-."),
+        ("ListNet", "Listwise ListNet", TEAL, "o", "-"),
     ]
-    fig, axes = plt.subplots(1, 3, figsize=(WIDTH, 2.45), sharey=True)
-    fig.subplots_adjust(left=0.09, right=0.99, top=0.77, bottom=0.23, wspace=0.18)
-    for ax, (title, y, labels, xlabel) in zip(axes, curves, strict=True):
-        for method, label, color, marker, line in styles:
-            ax.plot(
-                range(len(y)),
-                y[method] - y.raw,
-                color=color,
-                label=label,
-                marker=marker,
-                linestyle=line,
-                markersize=3.4,
-                lw=1.3,
-                markerfacecolor=color if method == "Z20" else "white",
-            )
-        ax.axhline(0, color=GREY, linewidth=0.8)
-        ax.set_xticks(range(5), labels)
-        ax.tick_params(axis="x", labelsize=6.8)
-        ax.set_xlabel(xlabel, fontsize=7.5)
-        ax.set_title(title, loc="left")
-        ax.set_ylim(-12.7, 5)
-        ax.set_yticks([-12, -8, -4, 0, 4])
-        guide(ax, "y")
-    axes[0].set_ylabel("Extra hits per 96\nover ordinary regression")
-    handles, labels = axes[0].get_legend_handles_labels()
-    legend(fig, handles, labels)
+    fig, axes = plt.subplots(2, 2, figsize=(WIDTH, 3.30), sharey=True, sharex=True)
+    fig.subplots_adjust(
+        left=0.092, right=0.985, top=0.79, bottom=0.145, hspace=0.48, wspace=0.17
+    )
+    for row, components in enumerate((8, 128)):
+        for source, direction in enumerate(("A to B", "B to A")):
+            ax = axes[row, source]
+            frame = data[(data.components == components) & (data.source == source)]
+            yields = frame.pivot(index="fields", columns="method", values="hits").loc[
+                fields
+            ]
+            for method, label, color, symbol, line in styles:
+                ax.plot(
+                    range(5),
+                    yields[method],
+                    marker=symbol,
+                    color=color,
+                    linestyle=line,
+                    label=label,
+                    markersize=3.5,
+                    lw=1.3,
+                    markerfacecolor=color if method in ("ListNet", "raw") else "white",
+                )
+            ax.set_title(f"{direction}, {components} features", loc="left")
+            ax.set_xticks(range(5), ["16", "64", "256", "1,024", "All"])
+            ax.set_yticks((20, 30, 40, 50, 60))
+            ax.set_ylim(19, 63)
+            guide(ax, "y")
+    fig.text(
+        0.019, 0.46, "Hits per 96 selections", rotation=90, ha="center", va="center"
+    )
+    fig.text(0.55, 0.025, "Labeled source fields per marker", ha="center")
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        loc="upper center",
+        bbox_to_anchor=(0.54, 1.005),
+        ncol=2,
+        frameon=False,
+        columnspacing=1.6,
+        handlelength=2.1,
+    )
     save(fig, dest, "objective-families")
 
 
@@ -374,7 +368,7 @@ def main():
     training(args.tables, args.figures)
     pairing(args.tables, args.figures)
     markers(args.tables, args.figures)
-    if (args.tables / "objective_families/microscopy_yields.csv").is_file():
+    if (args.tables / "objective_families/listwise_yields.csv").is_file():
         objective_families(args.tables, args.figures)
     gate_transfer(args.tables, args.figures)
 
