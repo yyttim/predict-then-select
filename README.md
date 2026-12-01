@@ -2,7 +2,7 @@
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Run the screening experiment in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/final-cell-screening/notebooks/cell_screening.ipynb) · [Reproduce the full study](REPRODUCE.md)
+[Run the screening experiment in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v1/notebooks/cell_screening.ipynb) · [Reproduce the full study](REPRODUCE.md)
 
 A microscopy screen has 96 follow-up places for thousands of cells. In an image model with fixed features and 64 labeled fields per marker, retaining intensities for the brightest fifth of training cells yielded five to six more high-expression cells per list than a binary label at the same cutoff. For the brightest hundredth, the binary label yielded more hits.
 
@@ -34,6 +34,8 @@ With a fixed ridge penalty, giving every above-cutoff cell its group's mean exce
 
 ![Hits gained by pairing each cell with its measured intensity, compared with shuffling across or within microscope fields](figures/pairing.png)
 
+Keeping the upper-20% gate and every training image fixed, we revealed numerical grades for only as many positives as in the upper-1% group. The gain fell to 0.63 and 0.60 hits per 96, then rose to 5.64 and 5.43 as all grades were restored. Adding just a second binary threshold recovered 58% and 64% of the wide-range gain. A controlled two-stratum experiment held gate prevalence and sample size fixed and changed how informative the positive grades were. [Grade-budget controls](data/graded_support/README.md) · [Finite-sample result and simulations](data/grade_channel/README.md)
+
 ## Variation across markers and training settings
 
 Each point below shows how much more useful the continuous readings were at 20% than at 1%. Dropping each marker in turn left a mean difference of 6.22 to 10.04 hits in the first transfer and 8.87 to 11.48 in the reverse.
@@ -43,6 +45,10 @@ Each point below shows how much more useful the continuous readings were at 20% 
 The same difference persisted when the screen retained 1%, 5% or 10% of each candidate pool. Across those three screening budgets it ranged from 6.19 to 10.17 percentage points in the fraction of selected cells that were true hits. With every available training field and the original 96 slots, the difference was smaller (2.50 and 6.88 hits). [Selection budgets](data/selection_size.csv) · [Training-field curve (PDF)](figures/training-size.pdf)
 
 After fine-tuning the entire CNN-ViT on the same 40 draws of 64 fields per marker, retaining intensity still helped more at the 20% cutoff than at 1%, by 4.55 hits when screening B and 6.27 when screening A. [End-to-end estimates and intervals](data/network_contrasts.csv)
+
+## Training for shortlist precision
+
+We also fitted a direct precision-at-k ramp objective on the same image features. At 64 fields its source shortlists contained only high cells, but it recovered 36.77 and 38.91 hits in the opposite preparations, against 46.13 and 47.49 for upper-20% regression. A cutoff chosen on source fields between the intended 10% hit fraction and the wider 20% gate gave 45.90 and 46.89 hits. [Direct and predictive objectives by label budget](figures/decision-budget.pdf) · [Source-only choices and spatial sensitivity](data/screen_rules/README.md)
 
 ## Experimental details
 

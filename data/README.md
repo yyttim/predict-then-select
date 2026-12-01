@@ -1,5 +1,7 @@
 # Study tables
 
+The deeper controls have their own guides: [graded-label support](graded_support/README.md), [controlled information experiment](grade_channel/README.md), [direct precision optimization](../checks/decision/README.md), and [screen definitions, spatial structure and source-only selection](screen_rules/README.md).
+
 Source 0 denotes training on isolation A and screening isolation B. Source 1 reverses the roles. The test set for each marker is its complete single-antibody preparation. The measured top tenth of that preparation defines the hits.
 
 | Table | Contents |

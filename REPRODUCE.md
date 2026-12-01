@@ -1,6 +1,6 @@
 # Reproduce the screen
 
-The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/final-cell-screening/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields. It ranks all 6,538 cells in the opposite preparation and counts hits among the 96 selected. The notebook runs on a CPU using the real cell features included in `notebooks/cd3_screen.npz`.
+The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v1/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields. It ranks all 6,538 cells in the opposite preparation and counts hits among the 96 selected. The notebook runs on a CPU using the real cell features included in `notebooks/cd3_screen.npz`.
 
 ## Fixed-feature experiment
 
@@ -33,6 +33,17 @@ python -m checks.targets cell-screening-inputs.zip --out reproduced --jobs 4
 This optional check keeps the same 40 training draws, candidate images and 96 slots. At the upper-20% and upper-1% cutoffs, it compares binary labels with excess measured in log intensity, original intensity or within-sample percentile. It also fits a top-decile logistic classifier with an unpenalized intercept, choosing its ridge penalty by Bernoulli log loss in three source spatial folds.
 
 The command writes the [scale comparisons](data/label_scales.csv), [scale-specific yields](data/label_scale_yields.csv), [baseline comparisons](data/logistic_baselines.csv) and [whole-pool metrics](data/baseline_metrics.csv). The baseline intervals jointly cover the three controls in both directions. Each raw- and percentile-excess contrast family covers both scales and both directions.
+
+## Mechanism and decision experiments
+
+The accompanying mechanism and decision experiments run independently from the same feature release:
+
+- [Matched coarse gates, missing readings and equal-field controls](data/graded_support/README.md)
+- [Finite-sample grade information, optical transfer and permutation variance](data/grade_channel/README.md)
+- [Precision-at-k optimization and label-budget curve](checks/decision/README.md)
+- [Decision definitions, calibration on source fields and spatial checks](data/screen_rules/README.md)
+
+To recreate the two additional report figures, run `python -m checks.channels.plot` and `python -m checks.decision.plot data/decision_yields.csv figures/decision-budget.pdf`.
 
 ## Fine-tuned CNN-ViT
 

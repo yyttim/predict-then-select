@@ -361,6 +361,18 @@ def report(out, markers, results):
         out / "markers.csv", index=False
     )
     np.savez_compressed(out / "means.npz", values=means, methods=names)
+    write_matched_count(out, means, names)
+
+
+def write_matched_count(out, means, names):
+    index = list(names).index
+    wide = means[:, :, index("mean_impute")] - means[:, :, index("binary20")]
+    narrow = means[:, :, index("fixed_full1")] - means[:, :, index("fixed_binary1")]
+    delta = (wide - narrow).T
+    lo, hi = family_bounds(delta)
+    pd.DataFrame(
+        {"source": [0, 1], "wide_minus_narrow_gain": delta[0], "lo": lo, "hi": hi}
+    ).to_csv(out / "matched_count.csv", index=False)
 
 
 def main(args):

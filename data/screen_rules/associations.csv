@@ -1,0 +1,17 @@
+summary,signal_proxy,outcome,spearman
+pooled_16,source_cv_spearman,gain1,-0.5941176470588235
+pooled_16,source_cv_spearman,gain20,0.3058823529411765
+pooled_16,external_raw_hits,gain1,-0.7764705882352941
+pooled_16,external_raw_hits,gain20,0.22058823529411767
+A_to_B,source_cv_spearman,gain1,-0.5476190476190477
+A_to_B,source_cv_spearman,gain20,0.4761904761904762
+A_to_B,external_raw_hits,gain1,-0.8333333333333335
+A_to_B,external_raw_hits,gain20,0.38095238095238104
+B_to_A,source_cv_spearman,gain1,-0.6904761904761906
+B_to_A,source_cv_spearman,gain20,0.28571428571428575
+B_to_A,external_raw_hits,gain1,-0.8095238095238096
+B_to_A,external_raw_hits,gain20,0.2380952380952381
+eight_marker_means,source_cv_spearman,gain1,-0.4047619047619048
+eight_marker_means,source_cv_spearman,gain20,0.3333333333333334
+eight_marker_means,external_raw_hits,gain1,-0.7380952380952381
+eight_marker_means,external_raw_hits,gain20,0.19047619047619052
