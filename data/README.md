@@ -8,6 +8,8 @@ Source 0 denotes training on isolation A and screening isolation B. Source 1 rev
 
 | Table | Contents |
 | --- | --- |
+| [Microscopy objective families](objective_families/README.md) · [RNA objective families](external_cite/objective_families/README.md) | Hits for classification, regression and pairwise ranking across label budgets, with paired contrasts against upper-fifth grading. |
+| [Half-weight grades versus ordinary regression](grade_channel/pairing_benchmark.csv) | Paired and partially reassigned grades on the same 64-field draws at the 20% gate. Intervals jointly cover both comparisons in both transfers. |
 | [Cutoff curve](cutoff_curve.csv) | Mean hits per 96 cells for the quantitative and binary readouts at six training cutoffs. Intervals on their difference cover all six cutoffs and both directions. |
 | [Widening the gate](gate_width.csv) | Change from 10% to 20% with binary labels or with grades, and the difference between these changes. Units are hits per 96. Intervals jointly cover the six contrasts. |
 | [BSCCM](gate_transfer/curves.csv) and [RNA](gate_transfer/rna_curves.csv) source and held cutoff curves | Graded minus binary at each common cutoff. BSCCM validation holds out spatial blocks and RNA validation holds out source donors. [Methods and units](gate_transfer/README.md) |

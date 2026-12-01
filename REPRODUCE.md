@@ -1,6 +1,6 @@
 # Reproduce the screen
 
-The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v8/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields and ranks all 6,538 cells in the other preparation. It counts wins, ties and losses on all 40 CD3 lists per transfer and uses the eight-marker yields to compare widening the gate for binary and graded labels. It rebuilds the pairing-strength curves from 6,400 saved marker-by-draw results and recounts 2,560 lists from all 320 fine-tuned networks. The notebook runs on a CPU.
+The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v9/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields and ranks all 6,538 cells in the other preparation. It counts wins, ties and losses on all 40 CD3 lists per transfer and uses the eight-marker yields to compare widening the gate for binary and graded labels. It rebuilds the pairing-strength curves from 6,400 saved marker-by-draw results, compares four training objectives at 64 and all source fields, and recounts 2,560 lists from all 320 fine-tuned networks. The notebook runs on a CPU.
 
 ## Fixed-feature experiment
 
@@ -27,6 +27,14 @@ The reference CPU environment used Python 3.13.4. The fitting scripts accept the
 | `grade_permutation.csv`, `pairing_by_cutoff.csv` | Correct and shuffled intensity pairings compared at the same gate-specific ridge penalty. Shuffles are made across all high cells or within individual fields. |
 
 The 1,999 paired resamples vary training draws and spatial blocks in the target preparation. Each spatial resample recomputes both the measured top tenth and the available nominations. The two interaction intervals jointly cover both transfer directions. Figure source tables and full numerical results are in [data](data/README.md).
+
+### Regression, classification and ranking
+
+```sh
+python -m checks.objective_families cell-screening-inputs.zip --out reproduced/objective-families --jobs 4
+```
+
+The [microscopy comparison](data/objective_families/README.md) fits the same image features across five field budgets. Ordinary regression predicts the measured fluorescence. The logistic classifier predicts top-decile membership by binary cross-entropy. RankNet compares ordered pairs of cells. Upper-fifth regression predicts positive log excess above the training cutoff. Each source validation fold uses cutoffs from its training side. The [quarter-field pretraining check](data/objective_families/quarter_pretraining.csv) repeats the microscopy screen after pretraining the encoder on one quarter of the eligible source fields. The [encoder recipe and weights](PRETRAIN.md#quarter-field-pretraining) reproduce that comparison. The [RNA comparison](data/external_cite/objective_families/README.md) uses the prepared donor files from the [RNA study](checks/external_cite/README.md).
 
 ### Label scales and logistic baseline
 
@@ -73,17 +81,18 @@ To reproduce the measured pairing-strength figure, the score-gap analysis and th
 
 ```sh
 python -m checks.channels.partial_pairing cell-screening-inputs.zip --out reproduced/partial --jobs 4
+python -m checks.channels.pairing_benchmark cell-screening-inputs.zip --out reproduced/pairing_benchmark.csv --jobs 4
 python -m checks.channels.ensemble cell-screening-inputs.zip --out reproduced/ensemble --jobs 4
 python -m checks.channels.plot_pairing reproduced/partial/partial_pairing.csv reproduced/figures
 python -m checks.channels.boundary cell-screening-inputs.zip --out reproduced/boundary --jobs 4
 python -m checks.capacity cell-screening-inputs.zip --out reproduced/capacity --jobs 4
 ```
 
-The [SPO+ comparison](checks/decision/SPO.md) starts from the same reference fits as the precision ramp. It covers three label budgets for binary costs and an upper-fifth continuous payoff at 64 fields. Use its budget command before rebuilding the four-curve decision figure above. The [waveform check](data/external_optical/waveform_sensitivity.md) rebuilds both brightfield eligibility rules from the five public acquisitions.
+The [SPO+ comparison](checks/decision/SPO.md) starts from the same reference fits as the precision ramp. It covers three label budgets for binary costs and an upper-fifth continuous payoff at 64 fields. Use its budget command to rebuild the precision-ramp and SPO+ budget figure. The [waveform check](data/external_optical/waveform_sensitivity.md) rebuilds both brightfield eligibility rules from the five public acquisitions.
 
 ## Independent studies
 
-For the four-target validation rule in Table 1, reproduce the [BSCCM choices](data/screen_rules/choice.md), [RNA choices](data/external_cite/choice.md) and [brightfield choices](data/external_optical/choice.md). Their tables report selected and fixed-target yields on identical held pools.
+For the four-target source validation rule, reproduce the [BSCCM choices](data/screen_rules/choice.md), [RNA choices](data/external_cite/choice.md) and [brightfield choices](data/external_optical/choice.md). Their tables report selected and fixed-target yields on identical held pools.
 
 The [RNA source and held cutoff curves](data/gate_transfer/README.md#rna-to-protein-screen) use the same 400 labeled cells and hold out whole donors during validation. The guide gives the command for comparing binary and graded training at all six cutoffs.
 

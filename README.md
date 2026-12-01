@@ -2,7 +2,7 @@
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Run the Colab experiment](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v8/notebooks/cell_screening.ipynb) · [Reproduce the study](REPRODUCE.md) · [Results tables](data/README.md)
+[Run the Colab experiment](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v9/notebooks/cell_screening.ipynb) · [Reproduce the study](REPRODUCE.md) · [Results tables](data/README.md)
 
 A lab has thousands of blood cells and 96 follow-up places. We used images alone to rank the candidates and counted how many selected cells belonged to the brightest tenth of each marker’s held slide. Averaged across eight markers in each of two BSCCM transfers, grading the brightest fifth of the training cells recovered **five to six more hits per list** than binary labels at the same cutoff. Grading only the brightest hundredth lost **three to five**. Ordinary regression on the full assay came within about two hits of broad grading.
 
@@ -26,9 +26,13 @@ Assigning random intensities among above-gate cells cost roughly four hits at ei
 
 Keeping all binary memberships but revealing only four to six readings in the upper fifth reduced the gain to about 0.6 hits. Restoring the readings while shrinking their differences by half retained about 95% of the full gain. The precise value of every reading mattered less than having numerical distinctions across enough bright cells. Fine-tuning the whole network preserved a smaller effect in both directions after each model selected its epoch count on held source blocks. [Reading counts](data/graded_support/README.md) · [Grade weights](data/grade_weight/README.md) · [Source-validated networks](data/early_stopping/README.md)
 
-Shrinking each intensity difference and partially scrambling the readings can produce identical expected ridge scores. At half the broad-gate signal, keeping every reading paired with the correct cell recovered 2.91 and 3.20 more hits than the partially reassigned fits. Averaging 64 independent reassignment scores before selecting reduced the mean deficit to 0.09 and 0.10 hits on the same training cells. [Score averaging](data/grade_channel/ensemble.csv) · [Measured pairing-strength experiment](data/grade_channel/partial_pairing.md) · [Rebuild the pairing curve in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v8/notebooks/cell_screening.ipynb)
+Shrinking each intensity difference and partially scrambling the readings can produce identical expected ridge scores. At half the broad-gate signal, keeping every reading paired with the correct cell recovered 2.91 and 3.20 more hits than the partially reassigned fits. The paired fits also exceeded ordinary regression by 0.75 and 1.75 hits, while partial reassignment fell below it in both transfers. [Paired comparisons with ordinary regression](data/grade_channel/pairing_benchmark.csv)
+
+Averaging 64 independent reassignment scores before selecting reduced the mean deficit to 0.09 and 0.10 hits on the same training cells. [Score averaging](data/grade_channel/ensemble.csv) · [Measured pairing-strength experiment](data/grade_channel/partial_pairing.md) · [Rebuild the pairing curve in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v9/notebooks/cell_screening.ipynb)
 
 ## Choosing a training target
+
+We compared ordinary regression, a logistic classifier for top-decile membership, a pairwise ranker trained on the full intensity order (RankNet), and upper-fifth graded regression. With 16 labeled fields and eight image components, grading gained 3.74 and 1.73 hits per 96 over the best of the three conventional fits in the two BSCCM transfers. With all fields and 128 components the corresponding gains were 1.38 and 1.75. In the full-label RNA screen, the classifier led with 72.14 hits, compared with 69.92 for grading. [Learning curves](figures/objective-families.pdf) · [Microscopy comparisons](data/objective_families/README.md) · [RNA comparisons](data/external_cite/objective_families/README.md)
 
 Source validation and held screening agreed on which encoding found more hits in 11 of the 12 BSCCM cutoff-by-direction comparisons averaged over 40 draws. Both favored graded readings at 20% and binary labels at 1%. For B to A they disagreed at 10%, where the held advantage of grading was 0.39 hits. In RNA the donor-averaged source and held results agreed at all six cutoffs. [Source and held cutoff curves](data/gate_transfer/README.md)
 
