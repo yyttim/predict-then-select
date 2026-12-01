@@ -25,7 +25,13 @@ def donor_folds(donors, rng):
     return folds
 
 
-def select(x, y, donors, pool_size, seed):
+def best_target(precision):
+    # Fractional ties can differ at the precision of floating-point addition.
+    tied = np.flatnonzero(precision.max() - precision <= 1e-12)
+    return MENU[tied[0]], len(tied)
+
+
+def validation_precisions(x, y, donors, pool_size, seed):
     rng = np.random.default_rng(seed)
     outer = donor_folds(donors, rng)
     precisions = []
@@ -48,18 +54,16 @@ def select(x, y, donors, pool_size, seed):
                 precisions.append(hits(scores[:, marker], gold, k) / k)
             slots.append(k)
     assert len(slots) == 7 and len(precisions) == 7 * len(MARKERS)
-    # Differences below 1e-12 reflect floating-point addition of fractional ties.
-    precision = np.mean(precisions, axis=0)
-    tied = np.flatnonzero(precision.max() - precision <= 1e-12)
-    return precision, MENU[tied[0]], sum(slots), len(tied)
+    return np.asarray(precisions).reshape(7, len(MARKERS), len(MENU)), sum(slots)
 
 
-def lock_choices(prepared, fits, prior_results, out):
+def lock_choices(prepared, fits, prior_results, out, by_marker=False):
     hashes = json.loads((prior_results / "head_hashes.json").read_text())
     hashes = {Path(p.replace("\\", "/")): digest for p, digest in hashes.items()}
     with np.load(prepared / "cells.npz") as f:
         donors = f["donors"]
     rows = []
+    marker_rows = []
     for index, held in enumerate(np.unique(donors)):
         source = np.flatnonzero(donors != held)
         pool_size = len(donors) - len(source)
@@ -69,7 +73,9 @@ def lock_choices(prepared, fits, prior_results, out):
         for draw, seed in enumerate(SEEDS):
             name = Path(held) / f"{draw:02}.npz"
             if sha(fits / name) != hashes[name]:
-                raise ValueError(f"Training fit differs from the original release: {name}")
+                raise ValueError(
+                    f"Training fit differs from the original release: {name}"
+                )
             with np.load(fits / name) as fit:
                 chosen = fit["train"]
                 assert int(fit["seed"]) == int(seed)
@@ -77,24 +83,43 @@ def lock_choices(prepared, fits, prior_results, out):
                 len(source), 400, replace=False
             )
             np.testing.assert_array_equal(chosen, expected)
-            scores, target, slots, ties = select(
+            donor_scores, slots = validation_precisions(
                 x[chosen].astype(float),
                 y[chosen],
                 donors[source[chosen]],
                 pool_size,
                 [int(seed), index, 64120],
             )
+            scores = donor_scores.reshape(-1, len(MENU)).mean(axis=0)
+            target, ties = best_target(scores)
             rows.append((held, draw, target, slots, ties, *scores))
+            if by_marker:
+                for marker, values in zip(
+                    MARKERS, donor_scores.mean(axis=0), strict=True
+                ):
+                    chosen, n_tied = best_target(values)
+                    marker_rows.append(
+                        (held, draw, marker, chosen, slots, n_tied, *values)
+                    )
     names = ["held", "draw", "chosen", "source_slots_per_marker", "n_tied_best"]
     choices = pd.DataFrame(rows, columns=names + [f"precision_{m}" for m in MENU])
     choice_file = out / "choice_source.csv"
     choices.to_csv(choice_file, index=False)
-    print(f"Locked {len(choices)} source choices. SHA256 {sha(choice_file)}", flush=True)
+    print(
+        f"Locked {len(choices)} source choices. SHA256 {sha(choice_file)}", flush=True
+    )
+    if by_marker:
+        columns = ["held", "draw", "marker", *choices.columns[2:]]
+        source_file = out / "choice_marker_source.csv"
+        pd.DataFrame(marker_rows, columns=columns).to_csv(source_file, index=False)
+        print(
+            f"Locked {len(marker_rows)} antigen choices. SHA256 {sha(source_file)}",
+            flush=True,
+        )
     return choices
 
 
-def summarize(choices, prior_results, out):
-    # Only after writing the source choices, join the original full-donor list yields.
+def marker_yields(prior_results):
     cases = pd.read_csv(prior_results / "cases.csv.gz")
     cases = cases[
         (cases.held == cases.protocol)
@@ -102,10 +127,34 @@ def summarize(choices, prior_results, out):
         & cases.method.isin(MENU)
     ]
     assert len(cases) == 8 * len(SEEDS) * len(MARKERS) * len(MENU)
-    marker_yields = cases.pivot(
+    return cases.pivot(
         index=["held", "draw", "marker"], columns="method", values="hits"
     )
-    wide = marker_yields.groupby(["held", "draw"])[list(MENU)].mean().reset_index()
+
+
+def paired_bootstrap(per_donor):
+    # The donor folds overlap. Intervals describe this observed cohort and label budget.
+    n_donors, n_draws, n_methods = per_donor.shape
+    rng = np.random.default_rng(64121)
+    nboot = 1999
+    donor_probabilities = np.full(n_donors, 1 / n_donors)
+    draw_probabilities = np.full(n_draws, 1 / n_draws)
+    weights = rng.multinomial(n_donors, donor_probabilities, nboot) / n_donors
+    reps = np.zeros((nboot, n_methods))
+    for d, observed in enumerate(per_donor):
+        draw_weights = rng.multinomial(n_draws, draw_probabilities, nboot) / n_draws
+        reps += weights[:, d, None] * (draw_weights @ observed)
+    return reps
+
+
+def summarize(choices, prior_results, out):
+    # Only after writing the source choices, join the original full-donor list yields.
+    wide = (
+        marker_yields(prior_results)
+        .groupby(["held", "draw"])[list(MENU)]
+        .mean()
+        .reset_index()
+    )
     table = choices[["held", "draw", "chosen"]].merge(
         wide, on=["held", "draw"], validate="one_to_one"
     )
@@ -122,20 +171,10 @@ def summarize(choices, prior_results, out):
         by_donor[f"times_chosen_{method}"] = selected.groupby(table.held).sum()
     by_donor.to_csv(out / "choice_donors.csv")
 
-    # The donor folds overlap. Intervals describe this observed cohort and label budget.
     donor_results = [g.sort_values("draw")[names] for _, g in table.groupby("held")]
     per_donor = np.stack(donor_results)
     estimates = per_donor.mean(axis=(0, 1))
-    n_donors, n_draws, _ = per_donor.shape
-    rng = np.random.default_rng(64121)
-    nboot = 1999
-    donor_probabilities = np.full(n_donors, 1 / n_donors)
-    draw_probabilities = np.full(n_draws, 1 / n_draws)
-    weights = rng.multinomial(n_donors, donor_probabilities, nboot) / n_donors
-    reps = np.zeros((nboot, len(names)))
-    for d, observed in enumerate(per_donor):
-        draw_weights = rng.multinomial(n_draws, draw_probabilities, nboot) / n_draws
-        reps += weights[:, d, None] * (draw_weights @ observed)
+    reps = paired_bootstrap(per_donor)
     differences = estimates[0] - estimates[1:]
     diff_reps = reps[:, :1] - reps[:, 1:]
     sd = diff_reps.std(axis=0, ddof=1)
@@ -170,12 +209,74 @@ def summarize(choices, prior_results, out):
     print(summary.round(3).to_string(index=False))
 
 
+def summarize_marker_choices(prior_results, out):
+    marker_choices = pd.read_csv(out / "choice_marker_source.csv")
+    marker_choices = marker_choices.set_index(["held", "draw", "marker"]).sort_index()
+    case_yields = marker_yields(prior_results)[list(MENU)].sort_index()
+    pd.testing.assert_index_equal(marker_choices.index, case_yields.index)
+    method_index = pd.Index(MENU).get_indexer(marker_choices.chosen)
+    assert (method_index >= 0).all()
+    chosen_hits = case_yields.to_numpy()[np.arange(len(method_index)), method_index]
+    draw_yields = (
+        case_yields.assign(antigen_choice=chosen_hits).groupby(["held", "draw"]).mean()
+    )
+    shared = pd.read_csv(out / "choice_draws.csv").set_index(["held", "draw"])
+    pd.testing.assert_index_equal(draw_yields.index, shared.index)
+    draw_yields["shared_choice"] = shared.selected
+    by_donor = draw_yields.groupby("held").mean()
+    by_donor["antigen_minus_shared"] = by_donor.antigen_choice - by_donor.shared_choice
+    by_donor.to_csv(out / "choice_marker_donors.csv")
+
+    names = ["antigen_choice", "shared_choice", *MENU]
+    observed = np.stack([g[names].to_numpy() for _, g in draw_yields.groupby("held")])
+    assert observed.shape == (8, len(SEEDS), len(names))
+    means = observed.mean(axis=(0, 1))
+    boot = paired_bootstrap(observed)
+    rows = []
+    for j, method in enumerate(names[1:], start=1):
+        lo, hi = np.quantile(boot[:, 0] - boot[:, j], [0.025, 0.975])
+        rows.append(
+            (
+                method,
+                means[0],
+                means[j],
+                means[0] - means[j],
+                lo,
+                hi,
+                (by_donor.antigen_choice > by_donor[method]).sum(),
+            )
+        )
+    summary = pd.DataFrame(
+        rows,
+        columns=[
+            "comparator",
+            "antigen_hits",
+            "comparator_hits",
+            "antigen_minus_comparator",
+            "lo",
+            "hi",
+            "positive_donors",
+        ],
+    )
+    summary.to_csv(out / "choice_marker_summary.csv", index=False)
+    print(summary.round(3).to_string(index=False))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("prepared", "fits", "prior_results", "out"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument(
+        "--by-marker",
+        action="store_true",
+        help="Also choose a separate target for each antigen in each source draw.",
+    )
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     with threadpool_limits(1):
-        choices = lock_choices(args.prepared, args.fits, args.prior_results, args.out)
+        choices = lock_choices(
+            args.prepared, args.fits, args.prior_results, args.out, args.by_marker
+        )
         summarize(choices, args.prior_results, args.out)
+        if args.by_marker:
+            summarize_marker_choices(args.prior_results, args.out)

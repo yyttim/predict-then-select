@@ -12,6 +12,12 @@ The estimates weight markers, training draws and donors equally. For uncertainty
 
 The tables give [source validation scores](choice_source.csv), [paired outcomes by draw](choice_draws.csv), [donor outcomes and selection frequencies](choice_donors.csv), and [mean yields and comparisons](choice_summary.csv). The [fixed upper-fifth minus top-decile binary contrast](fixed_gate_contrast.csv) uses the same paired resamples.
 
+## Choosing separately for each antigen
+
+Using each antigen's own validation precision yielded 63.42 hits per 96, compared with 63.43 when all eight antigens shared a choice. The paired difference was −0.01 hits (95% interval −0.44 to +0.39). Five of eight donor averages favored separate choices. Fixed upper-fifth grading recovered 64.20 hits.
+
+Both rules used the same 400 labeled cells, donor folds, penalties, four targets and tie order. Each antigen had a median of nine source validation places per draw. For 1,276 of 2,560 antigen choices, multiple targets tied for best. The two rules chose different targets in 1,515 cases. All decisions used source validation and were written before joining held-donor outcomes. The comparison was retrospective. Intervals use 1,999 paired resamples of donors and training draws and are pointwise for each comparator. See the [antigen-specific source choices](choice_marker_source.csv), [donor yields](choice_marker_donors.csv) and [paired contrasts](choice_marker_summary.csv).
+
 ## Reproduction
 
 From the repository root, complete the [RNA replication](../../checks/external_cite/README.md) to populate the prepared cells, frozen fits and original case-level results. Then run
@@ -19,3 +25,5 @@ From the repository root, complete the [RNA replication](../../checks/external_c
 ```sh
 python checks/external_cite/choose_target.py work/prepared work/fits work/results work/choice
 ```
+
+Add `--by-marker` to the command to reproduce both the shared and antigen-specific comparisons.
