@@ -14,6 +14,8 @@ The predicted probability of correct orientation is calculated by convolving the
 
 In the real optical check, the source model estimated mean gains of +0.22 and −0.15 hits at the 20% and 1% cutoffs for 64 labels per stratum. The independent block and opposite-isolation estimates were +0.62 and −0.03. The source prediction does not track individual marker effects closely. This check evaluates a two-stratum score and independent training-cell draws.
 
+The [measured pairing-strength experiment](partial_pairing.md) compares different training labels at identical expected scores. The [boundary-margin table](boundary_margins.csv) counts order reversals for binary ranks 1–96 versus 97–192 using 128 grade reassignments per fit. Run `python -m checks.channels.boundary cell-screening-inputs.zip --out reproduced/boundary` to reproduce it.
+
 ### Score variance of the original ridge readouts
 
 For the original 40 field draws, let \(X\) be the centered source features, \(C\) the covariance of centered candidate features and \(H\) the high training group. From \(L=(X^\top X+n\lambda I)^{-1}X_H^\top\), subtract each row's mean to give \(L_c\). Let \(s_H^2\) be the sample variance of the high-group grades, normalized to have mean one. The exact average permutation variance of centered candidate scores is \(s_H^2\,\mathrm{tr}(L_c^\top C L_c)\). This drops the intercept, which cannot affect a shortlist. The analogous trace for permuting a common grade distribution over all source observations and evaluating on the source features is \(\mathrm{tr}(S^2)/n\), where \(S=X(X^\top X+n\lambda I)^{-1}X^\top\) is the centered ridge smoother.

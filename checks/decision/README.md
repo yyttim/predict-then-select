@@ -1,5 +1,7 @@
 # Training for shortlist precision
 
+The [binary SPO+ comparison](SPO.md) tests a convex direct loss with a uniform choice among tied optimal training lists.
+
 Run the matched comparison with the released cell feature archive:
 
 ```sh

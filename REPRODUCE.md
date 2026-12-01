@@ -1,6 +1,6 @@
 # Reproduce the screen
 
-The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v4/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields. It ranks all 6,538 cells in the opposite preparation and counts hits among the 96 selected. It also recounts the 2,560 lists from all 320 fine-tuned networks using their saved rankings. Both sections run on a CPU.
+The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v5/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields. It ranks all 6,538 cells in the opposite preparation and counts hits among the 96 selected. It also recounts the 2,560 lists from all 320 fine-tuned networks using their saved rankings. Both sections run on a CPU.
 
 ## Fixed-feature experiment
 
@@ -51,6 +51,17 @@ After running the grade-budget, finite-sample and decision experiments above, pl
 python -m checks.channels.plot --dose reproduced/grade-dose/curve.csv --simulation reproduced/grade-channel/summary.csv --output reproduced/figures/grade-support.pdf
 python -m checks.decision.plot decision-results/means.csv reproduced/figures/decision-budget.pdf
 ```
+
+To reproduce the measured pairing-strength figure, the score-gap analysis and the shortlist-capacity comparison, run:
+
+```sh
+python -m checks.channels.partial_pairing cell-screening-inputs.zip --out reproduced/partial --jobs 4
+python -m checks.channels.plot_pairing reproduced/partial/partial_pairing.csv reproduced/figures
+python -m checks.channels.boundary cell-screening-inputs.zip --out reproduced/boundary --jobs 4
+python -m checks.capacity cell-screening-inputs.zip --out reproduced/capacity --jobs 4
+```
+
+The [SPO+ comparison](checks/decision/SPO.md) starts from the same reference fits as the precision ramp. The [waveform check](data/external_optical/waveform_sensitivity.md) rebuilds both brightfield eligibility rules from the five public acquisitions.
 
 ## Independent studies
 

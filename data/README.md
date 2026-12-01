@@ -2,7 +2,7 @@
 
 The deeper controls have their own guides: [graded-label support](graded_support/README.md), [controlled information experiment](grade_channel/README.md), [direct precision optimization](../checks/decision/README.md), and [screen definitions, spatial structure and source-only selection](screen_rules/README.md).
 
-The [regression scale comparison](regression_scale.csv) crosses raw and log intensity with full-range and upper-fifth regression. The [BSCCM](screen_rules/choice.md), [RNA](external_cite/choice.md) and [brightfield](external_optical/choice.md) choice tables compare four fixed training targets with choosing among them by source validation.
+The [regression scale comparison](regression_scale.csv) crosses raw and log intensity with full-range and upper-fifth regression. The [BSCCM](screen_rules/choice.md), [RNA](external_cite/choice.md) and [brightfield](external_optical/choice.md) choice tables compare four fixed training targets with choosing among them by source validation. The [partial pairing](grade_channel/partial_pairing.md), [binary SPO+](../checks/decision/SPO.md) and [waveform sensitivity](external_optical/waveform_sensitivity.md) analyses test pairing strength, direct training and optical assay eligibility.
 
 Source 0 denotes training on isolation A and screening isolation B. Source 1 reverses the roles. The test set for each marker is its complete single-antibody preparation. The measured top tenth of that preparation defines the hits.
 

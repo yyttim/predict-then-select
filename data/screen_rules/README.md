@@ -11,6 +11,8 @@ Each regression model uses the same 40 draws of 64 source fields as the main scr
 | [Marker-level predictability](marker_signal.csv) · [descriptive associations](associations.csv) | The source proxy is the mean Spearman correlation from spatially held-out source folds for raw regression. The external proxy is the raw model's achieved test hits. The two directions share marker identities and preparations. |
 | [Fine-tuned networks](network_leave_one_out.csv) | Recomputed cutoff interaction after each marker is omitted. Joint family covers all 16 omissions and directions. |
 
+Selecting 1%, 5% or 10% of each pool preserved both gate preferences and changed their magnitude. Values are percentage points in precision across the 40 matched source draws. [Capacity-specific gains](../selection_size_gains.csv) · [Interactions](../selection_size.csv)
+
 An additional check sets the hit threshold in advance from the same 64 source fields and holds its numerical fluorescence value fixed when screening the other preparation. Under this rule the mean candidate hit fractions were 3.5% and 30.9%. Broad grading gained 2.70 and 2.74 hits per list, and extreme grading lost 1.82 and 4.42. [Six paired contrasts](source_gate_contrasts.csv) · [Marker prevalences and yields](source_gate_markers.csv)
 
 Run from the repository root with the published feature archive:

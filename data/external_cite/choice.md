@@ -10,7 +10,7 @@ Across the seven source validation donors there were only 7–14 shortlist place
 
 The estimates weight markers, training draws and donors equally. For uncertainty we resampled the eight donors and 40 draws within each donor, in pairs across methods, 1,999 times. Yield intervals are marginal bootstrap percentiles. The four selected-minus-fixed intervals use the joint maximum absolute standardized deviation over the four paired comparisons. Training sets overlap across the eight donor evaluations, and the original fixed-target results from this cohort were already known when the menu was defined. The intervals describe this cohort and label budget.
 
-The tables give [source validation scores](choice_source.csv), [paired outcomes by draw](choice_draws.csv), [donor outcomes and selection frequencies](choice_donors.csv), and [mean yields and comparisons](choice_summary.csv).
+The tables give [source validation scores](choice_source.csv), [paired outcomes by draw](choice_draws.csv), [donor outcomes and selection frequencies](choice_donors.csv), and [mean yields and comparisons](choice_summary.csv). The [fixed upper-fifth minus top-decile binary contrast](fixed_gate_contrast.csv) uses the same paired resamples.
 
 ## Reproduction
 
