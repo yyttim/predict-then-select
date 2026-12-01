@@ -88,10 +88,12 @@ def fluorescence_targets(y):
     return np.column_stack(values)
 
 
-def field_draw(train, seed, marker_index):
+def field_draw(train, seed, marker_index, fields=64):
     rng = np.random.default_rng(seed + marker_index * 551)
     available = np.unique(train["field"][train["fit"]])
-    sampled = np.isin(train["field"], rng.permutation(available)[:64]) & train["fit"]
+    sampled = (
+        np.isin(train["field"], rng.permutation(available)[:fields]) & train["fit"]
+    )
     groups = train["block"][sampled]
     folds = np.full(len(groups), -1)
     for k, part in enumerate(np.array_split(rng.permutation(np.unique(groups)), 3)):
@@ -126,6 +128,17 @@ def shortlist_hits(gold, ranked, block, draws):
     return hits
 
 
+def paired_resamples(held, b, j, n_draws):
+    levels, block = np.unique(held["block"], return_inverse=True)
+    rg = np.random.default_rng(75011 + b * 919 + j)
+    draws = rg.multinomial(len(levels), np.full(len(levels), 1 / len(levels)), N_BOOT)
+    draws = np.vstack((np.ones(len(levels)), draws)).astype(np.int32)
+    rg = np.random.default_rng(610231 + b)
+    weights = rg.multinomial(n_draws, np.full(n_draws, 1 / n_draws), N_BOOT)
+    weights = np.vstack((np.ones(n_draws), weights)) / n_draws
+    return block.astype(np.int32), draws, weights
+
+
 def marker_screen(task):
     root, b, j = task
     x, train = read_marker(root, b, b, j)
@@ -133,13 +146,7 @@ def marker_screen(task):
     gold = np.lexsort((held["ids"], -held["fluorescence"])).astype(np.int32)
     high = np.zeros(len(gold), dtype=bool)
     high[gold[: (len(gold) + 9) // 10]] = True
-    levels, block = np.unique(held["block"], return_inverse=True)
-    rg = np.random.default_rng(75011 + b * 919 + j)
-    draws = rg.multinomial(len(levels), np.full(len(levels), 1 / len(levels)), N_BOOT)
-    draws = np.vstack((np.ones(len(levels)), draws)).astype(np.int32)
-    rg = np.random.default_rng(610231 + b)
-    weights = rg.multinomial(len(SEEDS), np.full(len(SEEDS), 1 / len(SEEDS)), N_BOOT)
-    weights = np.vstack((np.ones(len(SEEDS)), weights)) / len(SEEDS)
+    block, draws, weights = paired_resamples(held, b, j, len(SEEDS))
     total = np.zeros((1 + N_BOOT, 1 + 2 * len(CUTOFFS)))
     replacements = np.zeros((len(COMPARISONS), 3))
     with threadpool_limits(1):
@@ -152,9 +159,7 @@ def marker_screen(task):
             order = np.stack([np.lexsort((held["ids"], -v)) for v in scores.T]).astype(
                 np.int32
             )
-            total += weights[:, i, None] * shortlist_hits(
-                gold, order, block.astype(np.int32), draws
-            )
+            total += weights[:, i, None] * shortlist_hits(gold, order, block, draws)
             chosen = dict(zip(METHODS, order[:, :96]))
             for pair, (method, control) in enumerate(COMPARISONS):
                 entered = np.setdiff1d(
@@ -249,6 +254,23 @@ def write_results(scores, replacements, markers, out):
             "raw_hits",
         ],
     ).to_csv(out / "marker_curve.csv", index=False)
+    by_marker = scores[:, :, :, 2::2] - scores[:, :, :, 1::2]
+    wide, narrow = by_marker[..., 0], by_marker[..., -1]
+    marker_effect = wide - narrow
+    flat = marker_effect.transpose(2, 0, 1).reshape(N_BOOT + 1, -1)
+    lo, hi = family_bounds(flat)
+    pd.DataFrame(
+        {
+            "source": np.repeat([0, 1], len(markers)),
+            "marker": np.tile(markers, 2),
+            "gain_at_20pct": wide[:, :, 0].ravel(),
+            "gain_at_1pct": narrow[:, :, 0].ravel(),
+            "change": flat[0],
+            "lo": lo,
+            "hi": hi,
+        }
+    ).sort_values(["source", "marker"]).to_csv(out / "markers.csv", index=False)
+
     interaction = (changes[:, :, 0] - changes[:, :, -1]).T
     lo, hi = family_bounds(interaction)
     pd.DataFrame(

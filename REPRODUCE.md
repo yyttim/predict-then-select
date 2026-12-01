@@ -10,14 +10,16 @@ Download [cell-screening-inputs.zip](https://github.com/yyttim/predict-then-sele
 python -m pip install -r requirements.txt
 python reproduce.py cell-screening-inputs.zip --out reproduced --jobs 4
 python permute_grades.py cell-screening-inputs.zip --out reproduced --jobs 4
-python plot.py
+python -m checks.training_size cell-screening-inputs.zip --out reproduced --jobs 4
+python plot.py reproduced reproduced/figures
 ```
 
-The reference CPU environment used Python 3.13.4. Both fitting scripts accept the ZIP or its extracted directory and verify the input checksums. They use 40 matched draws of 64 fields for each marker and three spatial folds to choose a ridge penalty from the training cells. Each fitted readout ranks all cells in the opposite preparation. The observed top tenth of each test preparation supplies the hits.
+The reference CPU environment used Python 3.13.4. The fitting scripts accept the ZIP or its extracted directory and verify the input checksums. The main comparison and grade permutations use 40 matched draws of 64 fields per marker. Three spatial folds choose each ridge penalty. The separate training-size check follows the six original draws across nested budgets, with one fit when all fields are available. Each readout ranks every cell in the opposite preparation. The observed top tenth of each test preparation supplies the hits. To plot the archived tables directly, run `python plot.py data reproduced/figures`.
 
 | Output | Contents |
 | --- | --- |
 | `cutoff_curve.csv`, `marker_curve.csv` | Mean hits over eight markers and estimates for each marker at the six cutoffs. |
+| `markers.csv`, `training_size.csv` | Paired wide-minus-narrow gains by marker and by training-field budget, with simultaneous intervals. |
 | `interaction.csv`, `baselines.csv` | Difference in gains between the two cutoff endpoints and comparisons with raw regression and top-decile binary training. |
 | `shortlist_changes.csv` | Number of nominees exchanged and the measured high-expression cells entering and leaving each matched 96-cell list. |
 | `grade_permutation.csv`, `pairing_by_cutoff.csv` | Correct and shuffled intensity pairings compared at the same gate-specific ridge penalty. Shuffles are made across all high cells or within individual fields. |
@@ -75,4 +77,4 @@ The first command trains 320 models for 20 epochs. Each completed model leaves i
 | `cell-screening-inputs.zip` | `e1fae9777c8ddeb92ce5153ef5d0207f8b99ec767b74eb123ceba350726e97c5` |
 | `cell-screening-images.zip` | `c4b1b90868d15f25d30d3dc2eed61a79f1b84c3395c7ec0e01881043cf6a9104` |
 
-The original 28 × 28 BSCCMNIST microscopy data are distributed under CC0. We used the single-antibody unmixed measurements. The pretrained network uses antibody-cocktail data from its own source isolation. Its 256-dimensional cell embedding was standardized, augmented with 384 radial basis functions and projected to 128 dimensions using source-cocktail cells. [BSCCM data](https://doi.org/10.5061/dryad.sxksn038s) · [Reference network and license](vendor/README.md)
+The original 28 × 28 BSCCMNIST microscopy data are distributed under CC0. We used single-antibody unmixed measurements for the screening comparison. The released encoder checkpoints were pretrained on separate antibody-cocktail cells from their own source isolation (7,727 cells in A and 20,178 in B). The marker-specific label budget applies to fitting the screening models after pretraining. The 256-dimensional cell embeddings were standardized, augmented with 384 radial basis functions and projected to 128 dimensions using source-cocktail cells. [BSCCM data](https://doi.org/10.5061/dryad.sxksn038s) · [Reference network and license](vendor/README.md)
