@@ -66,85 +66,91 @@ def direction_key(fig):
 
 
 def training(data, dest):
-    frame = pd.read_csv(data / "cutoff_curve.csv")
+    curve = pd.read_csv(data / "cutoff_curve.csv")
+    baselines = pd.read_csv(data / "baselines.csv")
     cutoffs = [20, 10, 5, 3, 2, 1]
-    fig, axes = plt.subplots(1, 2, figsize=(WIDTH, 2.32), sharex=True, sharey=True)
-    fig.subplots_adjust(left=0.092, right=0.988, bottom=0.225, top=0.755, wspace=0.125)
-    for source, ax in enumerate(axes):
-        arm = frame.loc[frame.source == source].set_index("upper_percent").loc[cutoffs]
-        ax.plot(
-            cutoffs,
-            arm.quantitative_hits,
-            "o-",
-            color=TEAL,
-            label="Quantitative target",
+    fig, (gate, benchmark) = plt.subplots(
+        1,
+        2,
+        figsize=(WIDTH, 2.54),
+        sharey=True,
+        gridspec_kw={"width_ratios": [1.53, 1]},
+    )
+    fig.subplots_adjust(left=0.088, right=0.985, bottom=0.235, top=0.755, wspace=0.15)
+    for source, _, color, symbol, fill in TRANSFERS:
+        arm = curve[curve.source == source].set_index("upper_percent").loc[cutoffs]
+        ref = (
+            baselines[baselines.source == source]
+            .set_index("control")
+            .loc[["raw fluorescence", "top-decile binary"]]
         )
-        ax.plot(
-            cutoffs,
-            arm.binary_hits,
-            "s-",
-            color=RUST,
-            mfc="white",
-            label="Binary target",
-        )
-        ax.axhline(
-            arm.raw_hits.iloc[0],
-            color=GREY,
-            lw=1.25,
-            ls=(0, (4, 2.4)),
-            label="Raw regression",
-        )
-        ax.set_xscale("log")
-        ax.set_xlim(24.0, 0.84)
-        ax.set_xticks(cutoffs, [f"{q}%" for q in cutoffs], minor=False)
-        ax.tick_params(axis="x", which="minor", bottom=False, labelbottom=False)
-        ax.set_ylim(33, 49)
-        ax.set_yticks([34, 38, 42, 46])
-        ax.set_title(("Train A, screen B", "Train B, screen A")[source], loc="left")
+        offset = (-0.08, 0.08)[source]
+        for ax, values in ((gate, arm), (benchmark, ref)):
+            ax.errorbar(
+                np.arange(len(values)) + offset,
+                values.gain,
+                yerr=np.stack((values.gain - values.lo, values.hi - values.gain)),
+                fmt=symbol + ("-" if ax is gate else ""),
+                color=color,
+                markerfacecolor=fill,
+                capsize=2.2,
+                elinewidth=0.9,
+                lw=1.25,
+            )
+    gate.set_xticks(range(len(cutoffs)), [f"{q}%" for q in cutoffs])
+    gate.set_xlabel("Upper fraction in training")
+    gate.set_title("Grading vs. the same binary gate", loc="left")
+    gate.set_ylabel("Extra hits per 96")
+    gate.set_xlim(-0.4, len(cutoffs) - 0.6)
+    benchmark.set_xticks([0, 1], ["Raw\nregression", "Top-decile\nbinary"])
+    benchmark.set_title("Upper-fifth grading vs.", loc="left")
+    benchmark.set_xlim(-0.55, 1.55)
+    for ax in (gate, benchmark):
+        ax.set_ylim(-8.8, 8.8)
+        ax.set_yticks([-8, -4, 0, 4, 8])
+        ax.axhline(0, color=GREY, lw=0.85)
         guide(ax, "y")
-    axes[0].set_ylabel("High-expression cells per 96")
-    fig.text(0.54, 0.022, "Upper fraction of training cells", ha="center", va="bottom")
-    handles, labels = axes[0].get_legend_handles_labels()
-    legend(fig, handles, labels)
+    direction_key(fig)
     save(fig, dest, "training-targets")
 
 
 def pairing(data, dest):
     frame = pd.read_csv(data / "grade_permutation.csv")
-    frame = frame.loc[frame.comparison == "observed_minus_shuffled"]
-    fig, axes = plt.subplots(1, 2, figsize=(WIDTH, 2.26), sharex=True, sharey=True)
-    fig.subplots_adjust(left=0.125, right=0.986, bottom=0.225, top=0.755, wspace=0.14)
-    scopes = [
-        ("all positive cells", "Shuffle across all fields"),
-        ("within training field", "Shuffle within each field"),
+    frame = frame[frame.shuffle_scope == "all positive cells"]
+    comparisons = [
+        "shuffled_minus_binary",
+        "observed_minus_shuffled",
+        "observed_minus_binary",
     ]
-    for ax, (scope, label) in zip(axes, scopes):
+    fig, axes = plt.subplots(1, 2, figsize=(WIDTH, 2.22), sharex=True, sharey=True)
+    fig.subplots_adjust(left=0.25, right=0.98, bottom=0.23, top=0.75, wspace=0.15)
+    for ax, percent in zip(axes, (20, 1)):
         for source, _, color, symbol, fill in TRANSFERS:
-            arm = frame.loc[(frame.source == source) & (frame.shuffle_scope == scope)]
-            arm = arm.set_index("upper_percent").loc[[20, 1]]
-            y = arm.hits_per_96.to_numpy()
-            err = np.stack((y - arm.lo.to_numpy(), arm.hi.to_numpy() - y))
-            dx = (-0.085, 0.085)[source]
+            arm = frame[(frame.source == source) & (frame.upper_percent == percent)]
+            arm = arm.set_index("comparison").loc[comparisons]
+            gain = arm.hits_per_96
             ax.errorbar(
-                np.array([0.0, 1.0]) + dx,
-                y,
-                yerr=err,
+                gain,
+                np.array([2, 1, 0]) + (0.12, -0.12)[source],
+                xerr=np.stack((gain - arm.lo, arm.hi - gain)),
                 fmt=symbol,
                 color=color,
                 markerfacecolor=fill,
-                capsize=3.0,
-                elinewidth=1.15,
-                zorder=3,
+                capsize=2.2,
+                elinewidth=1.0,
             )
-        ax.set_xlim(-0.45, 1.45)
-        ax.set_xticks([0.0, 1.0], ["20%", "1%"])
-        ax.set_ylim(-3.7, 12.8)
-        ax.set_yticks([0, 4, 8, 12])
-        ax.axhline(0, color=GREY, lw=0.85)
-        ax.set_title(label, loc="left")
-        guide(ax, "y")
-    axes[0].set_ylabel("Hits gained by correct pairing")
-    fig.text(0.55, 0.023, "Upper fraction of training cells", ha="center", va="bottom")
+        ax.set_title(f"Upper {percent}% in training", loc="left")
+        ax.set_ylim(-0.52, 2.52)
+        ax.set_xlim(-8.3, 12.7)
+        ax.set_xticks([-8, -4, 0, 4, 8, 12])
+        ax.axvline(0, color=GREY, lw=0.85)
+        guide(ax, "x")
+        ax.tick_params(axis="y", length=0)
+        ax.spines["left"].set_visible(False)
+    axes[0].set_yticks(
+        [2, 1, 0], ["Shuffled − binary", "Paired − shuffled", "Paired − binary"]
+    )
+    fig.text(0.62, 0.022, "Change in hits per 96", ha="center")
     direction_key(fig)
     save(fig, dest, "pairing")
 

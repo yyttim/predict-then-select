@@ -1,6 +1,6 @@
 # Reproduce the screen
 
-The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v3/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields. It ranks all 6,538 cells in the opposite preparation and counts hits among the 96 selected. It also recounts the 2,560 lists from all 320 fine-tuned networks using their saved rankings. Both sections run on a CPU.
+The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v4/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields. It ranks all 6,538 cells in the opposite preparation and counts hits among the 96 selected. It also recounts the 2,560 lists from all 320 fine-tuned networks using their saved rankings. Both sections run on a CPU.
 
 ## Fixed-feature experiment
 
@@ -34,7 +34,7 @@ python -m checks.targets cell-screening-inputs.zip --out reproduced --jobs 4
 
 This optional check keeps the same 40 training draws, candidate images and 96 slots. At the upper-20% and upper-1% cutoffs, it compares binary labels with excess measured in log intensity, original intensity or within-sample percentile. It also fits a top-decile logistic classifier with an unpenalized intercept, choosing its ridge penalty by Bernoulli log loss in three source spatial folds.
 
-The command writes the [scale comparisons](data/label_scales.csv), [scale-specific yields](data/label_scale_yields.csv), [baseline comparisons](data/logistic_baselines.csv) and [whole-pool metrics](data/baseline_metrics.csv). The baseline intervals jointly cover the three controls in both directions. Each raw- and percentile-excess contrast family covers both scales and both directions.
+The [full-range versus upper-fifth table](data/regression_scale.csv) crosses raw and log intensity with the range retained. Each paired contrast covers both directions simultaneously. The command also writes the [scale comparisons](data/label_scales.csv), [scale-specific yields](data/label_scale_yields.csv), [baseline comparisons](data/logistic_baselines.csv) and [whole-pool metrics](data/baseline_metrics.csv). The baseline intervals jointly cover the three controls in both directions. Each raw- and percentile-excess contrast family covers both scales and both directions.
 
 ## Mechanism and decision experiments
 
@@ -53,6 +53,8 @@ python -m checks.decision.plot decision-results/means.csv reproduced/figures/dec
 ```
 
 ## Independent studies
+
+For the four-target validation rule in Table 1, reproduce the [BSCCM choices](data/screen_rules/choice.md), [RNA choices](data/external_cite/choice.md) and [brightfield choices](data/external_optical/choice.md). Their tables report selected and fixed-target yields on identical held pools.
 
 The [grade-weight comparison](data/grade_weight/README.md) uses a common penalty at each gate to compare binary labels, full excess and excess shrunk halfway toward its group mean in BSCCM and in the independent RNA study.
 
