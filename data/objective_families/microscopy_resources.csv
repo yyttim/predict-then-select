@@ -9,6 +9,16 @@ raw,dimension_gain_all_minus_limited,0,16,12.125,6.7999437,17.450056
 raw,dimension_gain_all_minus_limited,0,64,9.940625,5.1817031,14.699547
 raw,dimension_gain_all_minus_limited,1,16,18.534375,13.903125,23.165625
 raw,dimension_gain_all_minus_limited,1,64,11.01875,6.9398296,15.09767
+standard_mean,128_minus_8,0,16,1.2083333,-1.0032612,3.4199279
+standard_mean,128_minus_8,0,64,4.053125,1.7604743,6.3457757
+standard_mean,128_minus_8,0,-1,15.25,11.490549,19.009451
+standard_mean,128_minus_8,1,16,3.8885417,1.9501511,5.8269323
+standard_mean,128_minus_8,1,64,10.366667,7.9877772,12.745556
+standard_mean,128_minus_8,1,-1,22.166667,18.309721,26.023612
+standard_mean,dimension_gain_all_minus_limited,0,16,14.041667,10.205653,17.87768
+standard_mean,dimension_gain_all_minus_limited,0,64,11.196875,7.8853125,14.508438
+standard_mean,dimension_gain_all_minus_limited,1,16,18.278125,14.774801,21.781449
+standard_mean,dimension_gain_all_minus_limited,1,64,11.8,8.7172344,14.882766
 four_target_mean,128_minus_8,0,16,0.54375,-1.6875873,2.7750873
 four_target_mean,128_minus_8,0,64,3.6882812,1.3914351,5.9851274
 four_target_mean,128_minus_8,0,-1,15.4375,11.771122,19.103878

@@ -120,7 +120,8 @@ def write_resource_comparison(panel, dest):
     low, high = [DIMENSIONS.index(d) for d in (8, 128)]
     raw = panel[..., METHODS.index("raw")]
     graded = panel[..., METHODS.index("Z20")]
-    canonical = [METHODS.index(m) for m in (*CONVENTIONAL, "Z20")]
+    standard = [METHODS.index(m) for m in CONVENTIONAL]
+    canonical = [*standard, METHODS.index("Z20")]
     rows = []
 
     def record(name, contrast, fields, values):
@@ -134,6 +135,7 @@ def write_resource_comparison(panel, dest):
 
     for name, values in (
         ("raw", raw),
+        ("standard_mean", panel[..., standard].mean(axis=-1)),
         ("four_target_mean", panel[..., canonical].mean(axis=-1)),
     ):
         gain = (values[..., high] - values[..., low])[:, :, indices]

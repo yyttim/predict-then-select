@@ -10,7 +10,7 @@ Source 0 denotes training on isolation A and screening isolation B. Source 1 rev
 | --- | --- |
 | [Microscopy objective families](objective_families/README.md) | Classification, regression and pairwise ranking across field budgets, with paired comparisons against upper-fifth grading. |
 | [Grading versus classification](objective_families/microscopy_classifier_crossover.csv) | Change in the graded-minus-logistic advantage from 16 or 64 fields to full labeling at a fixed dimension. Positive values mean a larger advantage with limited labels. |
-| [Label budget and readout dimension](objective_families/microscopy_resources.csv) | Gain from 128 versus 8 image components at 16, 64 and all available fields. Additional rows compare that gain across budgets. |
+| [Label budget and readout dimension](objective_families/microscopy_resources.csv) | Gain from 128 versus 8 image components at 16, 64 and all fields, for ordinary regression and equal-weight objective means. The standard mean covers ordinary regression, logistic classification and full-order RankNet. |
 | [Half-weight grades versus ordinary regression](grade_channel/pairing_benchmark.csv) | Paired and partially reassigned grades on the same 64-field draws at the 20% gate. Intervals jointly cover both comparisons in both transfers. |
 | [Cutoff curve](cutoff_curve.csv) | Mean hits per 96 cells for the quantitative and binary readouts at six training cutoffs. Intervals on their difference cover all six cutoffs and both directions. |
 | [RankSVM and boosted-tree comparisons](ranking_controls/README.md) | Matched ordinary-regression controls for two additional ranking methods across five source-label budgets. |
