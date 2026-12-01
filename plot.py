@@ -266,6 +266,65 @@ def training_size(data_dir, dest):
     save(fig, dest, "training-size", bbox_inches="tight", pad_inches=0.12)
 
 
+def objective_families(tables, dest):
+    optical = pd.read_csv(tables / "objective_families/microscopy_yields.csv")
+    rna = pd.read_csv(
+        tables / "external_cite/objective_families/curves.csv", dtype={"labels": str}
+    )
+    fields = [16, 64, 256, 1024, -1]
+    budgets = ["100", "400", "1600", "6400", "all"]
+    curves = []
+    for source, title in enumerate(("BSCCM, A to B", "BSCCM, B to A")):
+        arm = optical.query("components == 128 and source == @source")
+        y = arm.pivot(index="fields", columns="method", values="hits").loc[fields]
+        curves.append(
+            (title, y, ["16", "64", "256", "1,024", "All"], "Labeled fields per marker")
+        )
+    rna = rna[rna.components == 128].copy()
+    rna["labels"] = rna.labels.replace("-1", "all")
+    y = rna.pivot(index="labels", columns="method", values="hits").loc[budgets]
+    curves.append(
+        (
+            "RNA, held donor",
+            y,
+            ["100", "400", "1.6k", "6.4k", "All"],
+            "Labeled source cells",
+        )
+    )
+    styles = [
+        ("Z20", "Upper-fifth regression", TEAL, "o", "-"),
+        ("classify10", "Hit classification", "#4e6086", "s", "--"),
+        ("RankNet", "Pairwise ranking", RUST, "^", "-."),
+    ]
+    fig, axes = plt.subplots(1, 3, figsize=(WIDTH, 2.45), sharey=True)
+    fig.subplots_adjust(left=0.09, right=0.99, top=0.77, bottom=0.23, wspace=0.18)
+    for ax, (title, y, labels, xlabel) in zip(axes, curves, strict=True):
+        for method, label, color, marker, line in styles:
+            ax.plot(
+                range(len(y)),
+                y[method] - y.raw,
+                color=color,
+                label=label,
+                marker=marker,
+                linestyle=line,
+                markersize=3.4,
+                lw=1.3,
+                markerfacecolor=color if method == "Z20" else "white",
+            )
+        ax.axhline(0, color=GREY, linewidth=0.8)
+        ax.set_xticks(range(5), labels)
+        ax.tick_params(axis="x", labelsize=6.8)
+        ax.set_xlabel(xlabel, fontsize=7.5)
+        ax.set_title(title, loc="left")
+        ax.set_ylim(-12.7, 5)
+        ax.set_yticks([-12, -8, -4, 0, 4])
+        guide(ax, "y")
+    axes[0].set_ylabel("Extra hits per 96\nover ordinary regression")
+    handles, labels = axes[0].get_legend_handles_labels()
+    legend(fig, handles, labels)
+    save(fig, dest, "objective-families")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     root = Path(__file__).resolve().parent
@@ -315,6 +374,8 @@ def main():
     training(args.tables, args.figures)
     pairing(args.tables, args.figures)
     markers(args.tables, args.figures)
+    if (args.tables / "objective_families/microscopy_yields.csv").is_file():
+        objective_families(args.tables, args.figures)
     gate_transfer(args.tables, args.figures)
 
 

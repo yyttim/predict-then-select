@@ -30,3 +30,11 @@ python -m checks.channels.partial_pairing cell-screening-inputs.zip --out reprod
 ```
 
 The two endpoint contrasts reproduce the unrestricted rows of [the original shuffle experiment](../grade_permutation.csv). An independent replay with `--mc-seed 91873 --repeats 64` preserved every gain sign and changed the twelve intermediate mean gains by at most 0.21 hits. Direct ridge refits with full ID-stable sorting reproduced 1,856 individual list evaluations across both gates and both directions for two source draws. Enumerating every reserved subset and remaining permutation for \(h=2,3,4,5,6\) verified the expected-grade and correct-assignment formulas at all five levels, including fractional expected subset sizes.
+
+## Comparison with ordinary regression
+
+At the top-fifth gate, keeping every reading on its own cell at half weight recovered 45.86 and 47.14 hits per 96 (A to B, then B to A). Partially reassigning the grades at the same expected score recovered 42.95 and 43.95, compared with 45.11 and 45.39 for ordinary regression. Each assigned model formed its own shortlist. The [paired intervals](pairing_benchmark.csv) use the original 40 field draws and 1,999 resamples of the held spatial blocks and source draws. They cover both comparisons in both transfers simultaneously.
+
+```sh
+python -m checks.channels.pairing_benchmark cell-screening-inputs.zip --out pairing_benchmark.csv --jobs 4
+```

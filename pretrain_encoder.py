@@ -120,7 +120,9 @@ def init_model(device):
     return OptimizedHybridMultiTaskModel(num_proteins=6).to(device)
 
 
-def train_stage(images, targets, training, validation, epochs):
+def train_stage(
+    images, targets, training, validation, epochs, *, examples_per_epoch=None
+):
     device = images.device
     ids = torch.as_tensor(np.flatnonzero(training), device=device)
     held = torch.as_tensor(np.flatnonzero(validation), device=device)
@@ -139,9 +141,12 @@ def train_stage(images, targets, training, validation, epochs):
         optimizer.param_groups[0]["lr"] = 0.0003 * min(1, (epoch + 1) / 4) * cosine
         model.train()
         torch.manual_seed(SEED + epoch * 7651)
-        for take in torch.randperm(len(ids), device=device, generator=generator).split(
-            128
-        ):
+        draws = len(ids) if examples_per_epoch is None else examples_per_epoch
+        batches = [
+            torch.randperm(len(ids), device=device, generator=generator)
+            for _ in range((draws + len(ids) - 1) // len(ids))
+        ]
+        for take in torch.cat(batches)[:draws].split(128):
             ix = ids[take]
             pred = model(reflect(images[ix], int(augment.integers(4))))[1]
             loss = torch.nn.functional.mse_loss(pred, labels[ix])
