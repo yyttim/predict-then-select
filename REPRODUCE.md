@@ -1,6 +1,6 @@
 # Reproduce the screen
 
-The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v1/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields. It ranks all 6,538 cells in the opposite preparation and counts hits among the 96 selected. The notebook runs on a CPU using the real cell features included in `notebooks/cd3_screen.npz`.
+The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v2/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields. It ranks all 6,538 cells in the opposite preparation and counts hits among the 96 selected. The notebook runs on a CPU using the real cell features included in `notebooks/cd3_screen.npz`.
 
 ## Fixed-feature experiment
 
@@ -44,6 +44,10 @@ The accompanying mechanism and decision experiments run independently from the s
 - [Decision definitions, calibration on source fields and spatial checks](data/screen_rules/README.md)
 
 To recreate the two additional report figures, run `python -m checks.channels.plot` and `python -m checks.decision.plot data/decision_yields.csv figures/decision-budget.pdf`.
+
+## Independent studies
+
+The [RNA-to-protein replication](checks/external_cite/README.md) starts from the public day-0 blood-cell data and holds out each of eight donors. The [brightfield replication](checks/external_optical/README.md) uses three complete evaluation acquisitions from an independent sorting study. Both directories give the original source files, preparation steps and commands to regenerate the 96-cell results.
 
 ## Fine-tuned CNN-ViT
 

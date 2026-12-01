@@ -2,7 +2,7 @@
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Run the screening experiment in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v1/notebooks/cell_screening.ipynb) · [Reproduce the full study](REPRODUCE.md)
+[Run the screening experiment in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v2/notebooks/cell_screening.ipynb) · [Reproduce the full study](REPRODUCE.md)
 
 A microscopy screen has 96 follow-up places for thousands of cells. In an image model with fixed features and 64 labeled fields per marker, retaining intensities for the brightest fifth of training cells yielded five to six more high-expression cells per list than a binary label at the same cutoff. For the brightest hundredth, the binary label yielded more hits.
 
@@ -45,6 +45,12 @@ Each point below shows how much more useful the continuous readings were at 20% 
 The same difference persisted when the screen retained 1%, 5% or 10% of each candidate pool. Across those three screening budgets it ranged from 6.19 to 10.17 percentage points in the fraction of selected cells that were true hits. With every available training field and the original 96 slots, the difference was smaller (2.50 and 6.88 hits). [Selection budgets](data/selection_size.csv) · [Training-field curve (PDF)](figures/training-size.pdf)
 
 After fine-tuning the entire CNN-ViT on the same 40 draws of 64 fields per marker, retaining intensity still helped more at the 20% cutoff than at 1%, by 4.55 hits when screening B and 6.27 when screening A. [End-to-end estimates and intervals](data/network_contrasts.csv)
+
+## Independent studies
+
+We repeated the same 96-place screen in a separate study of 53,364 blood-cell RNA profiles with measured surface proteins. Averaged across the eight markers, all eight held-out donors gained hits from grading the upper fifth and lost hits from grading the upper hundredth. The mean changes were **+2.79** and **−4.94** hits per list. The crossover occurred between 10% and 20% here, compared with 5% and 10% in BSCCM. [Donor results](data/external_cite/donors.csv) · [RNA and protein study](https://doi.org/10.1016/j.cell.2021.04.048)
+
+A separate brightfield study showed the same reversal on its authors’ validation acquisition (+8.36 and −4.69 hits). In two additional acquisitions the wide-range grades carried some information about the cells, but the binary fit matched or exceeded their mean yield. [All three acquisitions](checks/external_optical/README.md)
 
 ## Training for shortlist precision
 
