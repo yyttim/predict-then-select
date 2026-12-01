@@ -1,0 +1,176 @@
+"""Select a protein training target using only the 400 labeled source cells."""
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from threadpoolctl import threadpool_limits
+
+from prepare import MARKERS
+from study import METHODS, SEEDS, high_group, hits, ridge, sha
+
+
+MENU = ("raw", "B10", "Z10", "Z20")
+COLUMNS = [METHODS.index(method) for method in MENU]
+
+
+def donor_folds(donors, rng):
+    """Three donor-separated folds with a reproducible order."""
+    groups = rng.permutation(np.unique(donors))
+    if len(groups) < 3:
+        raise ValueError("Nested validation requires at least three training donors.")
+    folds = np.full(len(donors), -1)
+    for fold, part in enumerate(np.array_split(groups, 3)):
+        folds[np.isin(donors, part)] = fold
+    return folds
+
+
+def select(x, y, donors, pool_size, seed):
+    rng = np.random.default_rng(seed)
+    outer = donor_folds(donors, rng)
+    precisions = []
+    slots = []
+    for fold in range(3):
+        train = outer != fold
+        inner = donor_folds(donors[train], rng)
+        weights, _, _ = ridge(x[train], y[train], inner)
+        weights = weights.reshape(x.shape[1], len(MARKERS), len(METHODS))[:, :, COLUMNS]
+        for donor in np.unique(donors[~train]):
+            valid = donors == donor
+            assert not (train & valid).any()
+            n = valid.sum()
+            k = max(1, (96 * n + pool_size - 1) // pool_size)
+            scores = (x[valid] @ weights.reshape(x.shape[1], -1)).reshape(
+                n, len(MARKERS), len(MENU)
+            )
+            for marker in range(len(MARKERS)):
+                gold, _ = high_group(y[valid, marker])
+                precisions.append(hits(scores[:, marker], gold, k) / k)
+            slots.append(k)
+    assert len(slots) == 7 and len(precisions) == 7 * len(MARKERS)
+    # Differences below 1e-12 reflect floating-point addition of fractional ties.
+    precision = np.mean(precisions, axis=0)
+    tied = np.flatnonzero(precision.max() - precision <= 1e-12)
+    return precision, MENU[tied[0]], sum(slots), len(tied)
+
+
+def lock_choices(prepared, fits, prior_results, out):
+    hashes = json.loads((prior_results / "head_hashes.json").read_text())
+    hashes = {Path(p.replace("\\", "/")): digest for p, digest in hashes.items()}
+    with np.load(prepared / "cells.npz") as f:
+        donors = f["donors"]
+    rows = []
+    for index, held in enumerate(np.unique(donors)):
+        source = np.flatnonzero(donors != held)
+        pool_size = len(donors) - len(source)
+        with np.load(prepared / "cells.npz") as f:
+            y = f["proteins"][source]
+        x = np.load(prepared / f"{held}_features.npy", mmap_mode="r")[source]
+        for draw, seed in enumerate(SEEDS):
+            name = Path(held) / f"{draw:02}.npz"
+            if sha(fits / name) != hashes[name]:
+                raise ValueError(f"Training fit differs from the original release: {name}")
+            with np.load(fits / name) as fit:
+                chosen = fit["train"]
+                assert int(fit["seed"]) == int(seed)
+            expected = np.random.default_rng([int(seed), 9341, index]).choice(
+                len(source), 400, replace=False
+            )
+            np.testing.assert_array_equal(chosen, expected)
+            scores, target, slots, ties = select(
+                x[chosen].astype(float),
+                y[chosen],
+                donors[source[chosen]],
+                pool_size,
+                [int(seed), index, 64120],
+            )
+            rows.append((held, draw, target, slots, ties, *scores))
+    names = ["held", "draw", "chosen", "source_slots_per_marker", "n_tied_best"]
+    choices = pd.DataFrame(rows, columns=names + [f"precision_{m}" for m in MENU])
+    choice_file = out / "choice_source.csv"
+    choices.to_csv(choice_file, index=False)
+    print(f"Locked {len(choices)} source choices. SHA256 {sha(choice_file)}", flush=True)
+    return choices
+
+
+def summarize(choices, prior_results, out):
+    # Only after writing the source choices, join the original full-donor list yields.
+    cases = pd.read_csv(prior_results / "cases.csv.gz")
+    cases = cases[
+        (cases.held == cases.protocol)
+        & (cases.training_cells == 400)
+        & cases.method.isin(MENU)
+    ]
+    assert len(cases) == 8 * len(SEEDS) * len(MARKERS) * len(MENU)
+    marker_yields = cases.pivot(
+        index=["held", "draw", "marker"], columns="method", values="hits"
+    )
+    wide = marker_yields.groupby(["held", "draw"])[list(MENU)].mean().reset_index()
+    table = choices[["held", "draw", "chosen"]].merge(
+        wide, on=["held", "draw"], validate="one_to_one"
+    )
+    assert len(table) == len(choices) == 8 * len(SEEDS)
+    table["selected"] = table[list(MENU)].to_numpy()[
+        np.arange(len(table)), pd.Index(MENU).get_indexer(table.chosen)
+    ]
+    table.to_csv(out / "choice_draws.csv", index=False)
+    names = ["selected", *MENU]
+    by_donor = table.groupby("held")[names].mean()
+    for method in MENU:
+        by_donor[f"selected_minus_{method}"] = by_donor.selected - by_donor[method]
+        selected = table.chosen == method
+        by_donor[f"times_chosen_{method}"] = selected.groupby(table.held).sum()
+    by_donor.to_csv(out / "choice_donors.csv")
+
+    # The donor folds overlap. Intervals describe this observed cohort and label budget.
+    donor_results = [g.sort_values("draw")[names] for _, g in table.groupby("held")]
+    per_donor = np.stack(donor_results)
+    estimates = per_donor.mean(axis=(0, 1))
+    n_donors, n_draws, _ = per_donor.shape
+    rng = np.random.default_rng(64121)
+    nboot = 1999
+    donor_probabilities = np.full(n_donors, 1 / n_donors)
+    draw_probabilities = np.full(n_draws, 1 / n_draws)
+    weights = rng.multinomial(n_donors, donor_probabilities, nboot) / n_donors
+    reps = np.zeros((nboot, len(names)))
+    for d, observed in enumerate(per_donor):
+        draw_weights = rng.multinomial(n_draws, draw_probabilities, nboot) / n_draws
+        reps += weights[:, d, None] * (draw_weights @ observed)
+    differences = estimates[0] - estimates[1:]
+    diff_reps = reps[:, :1] - reps[:, 1:]
+    sd = diff_reps.std(axis=0, ddof=1)
+    nonzero = sd > 0
+    multiplier = 0.0
+    if nonzero.any():
+        standardized = (diff_reps[:, nonzero] - differences[nonzero]) / sd[nonzero]
+        multiplier = np.quantile(np.abs(standardized).max(axis=1), 0.95)
+    rows = []
+    for i, method in enumerate(names):
+        lo, hi = np.quantile(reps[:, i], [0.025, 0.975])
+        row = dict(method=method, hits=estimates[i], hits_lo=lo, hits_hi=hi)
+        if i:
+            delta = differences[i - 1]
+            half = multiplier * sd[i - 1]
+            row.update(
+                times_chosen=(table.chosen == method).sum(),
+                selected_minus_fixed=delta,
+                family_lo=delta - half,
+                family_hi=delta + half,
+            )
+        rows.append(row)
+    summary = pd.DataFrame(rows)
+    summary.to_csv(out / "choice_summary.csv", index=False)
+    print(summary.round(3).to_string(index=False))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    for arg in ("prepared", "fits", "prior_results", "out"):
+        parser.add_argument(arg, type=Path)
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    with threadpool_limits(1):
+        choices = lock_choices(args.prepared, args.fits, args.prior_results, args.out)
+        summarize(choices, args.prior_results, args.out)
