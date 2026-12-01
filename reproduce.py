@@ -303,6 +303,25 @@ def write_results(scores, replacements, markers, out):
             "raw_hits",
         ],
     ).to_csv(out / "marker_curve.csv", index=False)
+    # Widen the training gate at fixed encoding on the same resampled lists.
+    broad, hit_fraction = CUTOFFS.index(20), CUTOFFS.index(10)
+    binary_change = binary[:, :, broad] - binary[:, :, hit_fraction]
+    graded_change = intensity[:, :, broad] - intensity[:, :, hit_fraction]
+    width = np.stack(
+        (binary_change, graded_change, graded_change - binary_change), axis=-1
+    )
+    width = width.transpose(1, 0, 2).reshape(N_BOOT + 1, 6)
+    lo, hi = family_bounds(width)
+    pd.DataFrame(
+        {
+            "source": np.repeat([0, 1], 3),
+            "contrast": ["binary", "graded", "graded_minus_binary"] * 2,
+            "hits_per_96": width[0],
+            "lo": lo,
+            "hi": hi,
+        }
+    ).to_csv(out / "gate_width.csv", index=False)
+
     by_marker = scores[:, :, :, 2::2] - scores[:, :, :, 1::2]
     wide, narrow = by_marker[..., 0], by_marker[..., -1]
     marker_panels(wide, narrow, markers, out)

@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import reproduce
 from checks.targets import logistic_path
 from reproduce import family_bounds, fluorescence_targets, marker_panels, ridge_readouts
 from verify_network import recount
@@ -39,6 +40,33 @@ def test_paired_six_marker_panels(tmp_path):
         np.testing.assert_allclose(
             observed, np.column_stack((replicates[0], low, high))
         )
+
+
+def test_gate_width_uses_paired_draws(tmp_path, monkeypatch):
+    monkeypatch.setattr(reproduce, "N_BOOT", 39)
+    rng = np.random.default_rng(71)
+    scores = rng.normal(size=(2, 2, 40, len(reproduce.METHODS)))
+    swaps = np.zeros((2, 2, len(reproduce.COMPARISONS), 3))
+    reproduce.write_results(scores, swaps, ["A", "B"], tmp_path)
+    observed = pd.read_csv(tmp_path / "gate_width.csv").set_index(
+        ["source", "contrast"]
+    )
+    mean_scores = scores.mean(axis=1)
+    columns, keys = [], []
+    for source in (0, 1):
+        results = pd.DataFrame(mean_scores[source], columns=reproduce.METHODS)
+        binary = results["gate20%"] - results["gate10%"]
+        graded = results["cens_log20%"] - results["cens_log10%"]
+        for name, change in (
+            ("binary", binary),
+            ("graded", graded),
+            ("graded_minus_binary", graded - binary),
+        ):
+            columns.append(change)
+            keys.append((source, name))
+    paired = np.column_stack(columns)
+    lo, hi = family_bounds(paired)
+    np.testing.assert_allclose(observed.loc[keys], np.column_stack((paired[0], lo, hi)))
 
 
 def test_notebook_screen():
