@@ -1,0 +1,6 @@
+sample,assayed,absent_trace,events,date,start,height,width,setup,missing_morphology_entries
+Figure3_Blood_DNN_Training_1,18296,4040,22336,2019-06-24,09:17:27,80,250,ZMDD-AcC-fe3cdd-2a2250,0
+Figure3_Blood_DNN_Training_2,17006,3711,20717,2019-06-24,09:20:36,80,250,ZMDD-AcC-fe3cdd-2a2250,0
+Figure3_Blood_DNN_Validation,6196,1416,7612,2019-06-24,09:25:15,80,250,ZMDD-AcC-fe3cdd-2a2250,0
+Figure3d_Blood_Initial,35776,0,35776,2019-06-24,18:28:52,80,250,ZMDD-AcC-fe3cdd-2a2250,1
+Figure2g_Blood_Initial,27582,0,27582,2019-05-27,13:02:53,80,250,ZMDD-AcC-fe3cdd-2a2250,0

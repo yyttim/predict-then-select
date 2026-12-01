@@ -1,0 +1,7 @@
+sample,marker,candidate_events,high_events,cutoff,nonpositive_or_floor,tied_at_cut,number_strictly_above
+Figure3_Blood_DNN_Validation,CD66,6196,620,2562.7067669172934,0,1,619
+Figure3_Blood_DNN_Validation,CD14,6196,620,584.7869674185464,0,1,619
+Figure3d_Blood_Initial,CD66,35776,3578,1333.1328320802004,3,3,3576
+Figure3d_Blood_Initial,CD14,35776,3578,122.75689223057644,0,4,3574
+Figure2g_Blood_Initial,CD66,27582,2759,6614.636591478697,5,2,2758
+Figure2g_Blood_Initial,CD14,27582,2759,212.88220551378444,0,1,2758
