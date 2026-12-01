@@ -15,11 +15,11 @@ RUST = "#A15431"
 INK = "#29363B"
 
 
-def figure(data, output):
+def figure(data, output, dose=None, simulation=None):
     doses = pd.read_csv(
-        data / "graded_support" / "thinning_curve.csv", dtype={"multiple": str}
+        dose or data / "graded_support" / "thinning_curve.csv", dtype={"multiple": str}
     )
-    simulated = pd.read_csv(data / "grade_channel" / "summary.csv")
+    simulated = pd.read_csv(simulation or data / "grade_channel" / "summary.csv")
     section = simulated.query("upper_fraction == .2 and n_per_type == 64").sort_values(
         "association"
     )
@@ -94,6 +94,10 @@ def main():
     root = Path(__file__).resolve().parents[2]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=root / "data")
+    parser.add_argument("--dose", type=Path, help="Grade-budget curve CSV")
+    parser.add_argument(
+        "--simulation", type=Path, help="Two-group simulation summary CSV"
+    )
     parser.add_argument(
         "--output", type=Path, default=root / "figures/grade-support.pdf"
     )
@@ -123,7 +127,7 @@ def main():
             "pdf.fonttype": 42,
         }
     ):
-        figure(args.data, args.output)
+        figure(args.data, args.output, args.dose, args.simulation)
 
 
 if __name__ == "__main__":

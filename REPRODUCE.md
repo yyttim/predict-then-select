@@ -1,6 +1,6 @@
 # Reproduce the screen
 
-The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v2/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields. It ranks all 6,538 cells in the opposite preparation and counts hits among the 96 selected. The notebook runs on a CPU using the real cell features included in `notebooks/cd3_screen.npz`.
+The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v3/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields. It ranks all 6,538 cells in the opposite preparation and counts hits among the 96 selected. It also recounts the 2,560 lists from all 320 fine-tuned networks using their saved rankings. Both sections run on a CPU.
 
 ## Fixed-feature experiment
 
@@ -45,9 +45,16 @@ The accompanying mechanism and decision experiments run independently from the s
 - [Precision-at-k optimization and label-budget curve](checks/decision/README.md)
 - [Decision definitions, calibration on source fields and spatial checks](data/screen_rules/README.md)
 
-To recreate the two additional report figures, run `python -m checks.channels.plot` and `python -m checks.decision.plot data/decision_yields.csv figures/decision-budget.pdf`.
+After running the grade-budget, finite-sample and decision experiments above, plot their fitted results:
+
+```sh
+python -m checks.channels.plot --dose reproduced/grade-dose/curve.csv --simulation reproduced/grade-channel/summary.csv --output reproduced/figures/grade-support.pdf
+python -m checks.decision.plot decision-results/means.csv reproduced/figures/decision-budget.pdf
+```
 
 ## Independent studies
+
+The [grade-weight comparison](data/grade_weight/README.md) uses a common penalty at each gate to compare binary labels, full excess and excess shrunk halfway toward its group mean in BSCCM and in the independent RNA study.
 
 The [RNA-to-protein replication](checks/external_cite/README.md) starts from the public day-0 blood-cell data and holds out each of eight donors. The [brightfield replication](checks/external_optical/README.md) uses three complete evaluation acquisitions from an independent sorting study. Both directories give the original source files, preparation steps and commands to regenerate the 96-cell results.
 
