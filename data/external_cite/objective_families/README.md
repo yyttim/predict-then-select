@@ -19,6 +19,8 @@ Each training fold supplies its own cutoffs. For classification, a tied measurem
 
 With 400 labels and 128 components, the graded target recovered 64.20 hits per 96, ahead of ordinary regression (62.98), logistic classification (62.61) and full-order RankNet (58.37). Its gain over the strongest of the three was 1.22 hits [0.15, 2.28]. Adding binary ridge and upper-tail RankNet to this comparison reduced the gain to 0.88 [0.11, 1.58]. At 6,400 labels classification led the graded target by 1.18 hits, and with all labels its lead was 2.22. All eight held donors favored the graded target over logistic classification at 400 labels, and all eight favored classification with full labels. The change in their difference between those budgets was 3.80 [2.60, 5.00] hits.
 
+Using squared loss on the same top-decile labels as the classifier divides the 3.80-hit shift into two paired changes. The graded target's advantage over binary ridge decreased by 1.12 [0.20, 2.03] hits, and binary ridge's advantage over cross-entropy decreased by 2.69 [1.55, 3.82]. The intervals jointly cover these two changes. Each fit retained its own source-selected penalty. [Decomposition at both budgets](budget_decomposition.csv)
+
 ## Reproduce
 
 Prepare the day-zero expression cohort and source RNA features using the [RNA study instructions](../../../checks/external_cite/README.md). Run from the repository root.

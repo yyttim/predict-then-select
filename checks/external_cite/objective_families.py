@@ -164,6 +164,7 @@ def summarize(cases, out):
     donors.rename("hits").to_csv(out / "donors.csv")
     donor_cases = means.unstack()
     endpoint_gains = {}
+    binary_reference = {}
     for dim in (8, 128):
         names = list(PREDICTION) + (list(RANKING) if dim == 128 else [])
         for budget in BUDGETS:
@@ -209,6 +210,19 @@ def summarize(cases, out):
                 point = np.array([avg[i] - avg[j] for i, j in focal])
                 sampled = np.column_stack([bs[:, i] - bs[:, j] for i, j in focal])
                 endpoint_gains[budget] = (point, sampled)
+                if budget in ("400", "all"):
+                    scores = np.vstack((avg, bs))
+                    q, b, c = [
+                        names.index(key)
+                        for key in ("Z20", "binary_ridge", "classify10")
+                    ]
+                    parts = np.column_stack(
+                        (scores[:, q] - scores[:, b], scores[:, b] - scores[:, c])
+                    )
+                    np.testing.assert_allclose(
+                        parts.sum(1), scores[:, q] - scores[:, c], atol=1e-12
+                    )
+                    binary_reference[budget] = parts
                 a = names.index("Z20")
                 # Whole-order RankNet is the standard ranking baseline.
                 standard = ["raw", "classify10", "RankNet"]
@@ -227,6 +241,21 @@ def summarize(cases, out):
                         ]
                     )
                 best.append(row)
+    change_parts = binary_reference["400"] - binary_reference["all"]
+    total_change = endpoint_gains["400"][1][:, 0] - endpoint_gains["all"][1][:, 0]
+    np.testing.assert_allclose(change_parts[1:].sum(1), total_change, atol=1e-12)
+    lo, hi = family_bounds(change_parts)
+    pd.DataFrame(
+        {
+            "first": ["Z20", "binary_ridge"],
+            "second": ["binary_ridge", "classify10"],
+            "gain_400": binary_reference["400"][0],
+            "gain_all": binary_reference["all"][0],
+            "difference_400_minus_all": change_parts[0],
+            "lo": lo,
+            "hi": hi,
+        }
+    ).to_csv(out / "budget_decomposition.csv", index=False)
     # Each budget shares the donor weights and the full-data fit per donor.
     small_budgets = ("100", "400")
     point = np.concatenate(
