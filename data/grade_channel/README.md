@@ -16,6 +16,18 @@ In the real optical check, the source model estimated mean gains of +0.22 and �
 
 The [measured pairing-strength experiment](partial_pairing.md) compares different training labels at identical expected scores. The [boundary-margin table](boundary_margins.csv) counts order reversals for binary ranks 1–96 versus 97–192 using 128 grade reassignments per fit. Run `python -m checks.channels.boundary cell-screening-inputs.zip --out reproduced/boundary` to reproduce it.
 
+### Averaging reassigned scores at a fixed label budget
+
+For every original 64-field fit, we fixed the gate, penalty, training cells and held candidate pool. Each random reassignment retained half of the correctly paired grade deviation in expectation. We averaged 1, 4, 16, 64 or 256 independently reassigned score vectors and ranked the candidates once. Ridge is linear in its labels, so averaging the reassigned targets before scoring gives the same list. The reference ranked the exact expected scores using half-weight, correctly paired grades.
+
+At the upper-fifth gate, the reference found 2.91 and 3.24 more hits than a single reassigned fit in the two transfer directions. With 64 assignments, these differences fell to 0.09 and 0.10 hits. At 256 assignments the mean absolute difference from the reference was 0.96 and 0.85 hits, with 4.16 and 3.51 of the 96 nominations replaced. All 1,280 reference lists had a positive gap between scores in places 96 and 97.
+
+The [mean results](ensemble.csv) give equal weight to the eight markers and 40 training draws. Each original fit uses 32 independent random bundles. Within a bundle all ensemble sizes use prefixes of the same ordered assignments. The Monte Carlo standard errors measure randomization uncertainty with these fitted models and pools held fixed. The [individual results](ensemble_cases.csv) include per-fit means, Monte Carlo variances of those means and the reference score gap.
+
+```sh
+python -m checks.channels.ensemble cell-screening-inputs.zip --out reproduced/grade-channel --jobs 4
+```
+
 ### Score variance of the original ridge readouts
 
 For the original 40 field draws, let \(X\) be the centered source features, \(C\) the covariance of centered candidate features and \(H\) the high training group. From \(L=(X^\top X+n\lambda I)^{-1}X_H^\top\), subtract each row's mean to give \(L_c\). Let \(s_H^2\) be the sample variance of the high-group grades, normalized to have mean one. The exact average permutation variance of centered candidate scores is \(s_H^2\,\mathrm{tr}(L_c^\top C L_c)\). This drops the intercept, which cannot affect a shortlist. The analogous trace for permuting a common grade distribution over all source observations and evaluating on the source features is \(\mathrm{tr}(S^2)/n\), where \(S=X(X^\top X+n\lambda I)^{-1}X^\top\) is the centered ridge smoother.
