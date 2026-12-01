@@ -1,6 +1,6 @@
 # Reproduce the screen
 
-The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v6/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields and ranks all 6,538 cells in the other preparation. It rebuilds the pairing-strength curves from 6,400 saved marker-by-draw results and recounts 2,560 lists from all 320 fine-tuned networks. The notebook runs on a CPU.
+The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v7/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields and ranks all 6,538 cells in the other preparation. It then counts wins, ties and losses on all 40 CD3 lists in each transfer. It rebuilds the pairing-strength curves from 6,400 saved marker-by-draw results and recounts 2,560 lists from all 320 fine-tuned networks. The notebook runs on a CPU.
 
 ## Fixed-feature experiment
 
@@ -20,6 +20,7 @@ The reference CPU environment used Python 3.13.4. The fitting scripts accept the
 | --- | --- |
 | `cutoff_curve.csv`, `marker_curve.csv` | Mean hits over eight markers and estimates for each marker at the six cutoffs. |
 | `markers.csv`, `training_size.csv` | Paired wide-minus-narrow gains by marker and by training-field budget, with simultaneous intervals. |
+| `six_marker_panels.csv` | Broad and extreme matched-gate gains and their difference after omitting each pair of markers. Intervals cover 28 panels in both directions jointly for each contrast. |
 | `interaction.csv`, `baselines.csv` | Difference in gains between the two cutoff endpoints and comparisons with raw regression and top-decile binary training. |
 | `shortlist_changes.csv` | Number of nominees exchanged and the measured high-expression cells entering and leaving each matched 96-cell list. |
 | `grade_permutation.csv`, `pairing_by_cutoff.csv` | Correct and shuffled intensity pairings compared at the same gate-specific ridge penalty. Shuffles are made across all high cells or within individual fields. |
@@ -35,6 +36,14 @@ python -m checks.targets cell-screening-inputs.zip --out reproduced --jobs 4
 This optional check keeps the same 40 training draws, candidate images and 96 slots. At the upper-20% and upper-1% cutoffs, it compares binary labels with excess measured in log intensity, original intensity or within-sample percentile. It also fits a top-decile logistic classifier with an unpenalized intercept, choosing its ridge penalty by Bernoulli log loss in three source spatial folds.
 
 The [full-range versus upper-fifth table](data/regression_scale.csv) crosses raw and log intensity with the range retained. Each paired contrast covers both directions simultaneously. The command also writes the [scale comparisons](data/label_scales.csv), [scale-specific yields](data/label_scale_yields.csv), [baseline comparisons](data/logistic_baselines.csv) and [whole-pool metrics](data/baseline_metrics.csv). The baseline intervals jointly cover the three controls in both directions. Each raw- and percentile-excess contrast family covers both scales and both directions.
+
+### Individual lists and source choices
+
+```sh
+python -m checks.marker_panel cell-screening-inputs.zip --out reproduced/marker-panel --jobs 4
+```
+
+This command counts how often upper-fifth grading won, tied or lost against a matched binary gate, a binary top-decile target and ordinary regression. It also compares choosing a training target separately for each marker with choosing one target using validation precision across all eight. The same four targets and tie order are used throughout. For RNA, run the [donor-based comparison](data/external_cite/choice.md#reproduction) with `--by-marker`. [BSCCM input and outputs](data/marker_panel/README.md)
 
 ## Mechanism and decision experiments
 

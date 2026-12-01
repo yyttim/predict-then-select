@@ -7,6 +7,7 @@ import shutil
 import tempfile
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import contextmanager
+from itertools import combinations
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -182,6 +183,54 @@ def family_bounds(values):
     return values[0] - step, values[0] + step
 
 
+def marker_panels(wide, narrow, markers, out):
+    """Check both endpoint gains and the interaction after omitting each marker pair."""
+    if len(markers) != 8:
+        return
+    pairs = list(combinations(range(len(markers)), 2))
+    keep = np.ones((len(pairs), len(markers)))
+    for row, (first, second) in enumerate(pairs):
+        keep[row, [first, second]] = 0
+    keep /= len(markers) - 2
+
+    records = []
+    for label, values in (
+        ("gain20", wide),
+        ("gain1", narrow),
+        ("interaction", wide - narrow),
+    ):
+        # Each bootstrap replicate keeps the original paired marker fits together.
+        contrasts = np.einsum("pm,bmd->dbp", keep, values)
+        table = contrasts.reshape(contrasts.shape[0], -1)
+        low, high = family_bounds(table)
+        for j, (first, second) in enumerate(pairs):
+            for source in (0, 1):
+                col = source * len(pairs) + j
+                records.append(
+                    (
+                        source,
+                        markers[first],
+                        markers[second],
+                        label,
+                        table[0, col],
+                        low[col],
+                        high[col],
+                    )
+                )
+    pd.DataFrame(
+        records,
+        columns=[
+            "source",
+            "omitted_1",
+            "omitted_2",
+            "contrast",
+            "hits_per_96",
+            "lo",
+            "hi",
+        ],
+    ).to_csv(out / "six_marker_panels.csv", index=False)
+
+
 def write_results(scores, replacements, markers, out):
     out.mkdir(parents=True, exist_ok=True)
     swap_rows = []
@@ -256,6 +305,7 @@ def write_results(scores, replacements, markers, out):
     ).to_csv(out / "marker_curve.csv", index=False)
     by_marker = scores[:, :, :, 2::2] - scores[:, :, :, 1::2]
     wide, narrow = by_marker[..., 0], by_marker[..., -1]
+    marker_panels(wide, narrow, markers, out)
     marker_effect = wide - narrow
     flat = marker_effect.transpose(2, 0, 1).reshape(N_BOOT + 1, -1)
     lo, hi = family_bounds(flat)

@@ -1,13 +1,44 @@
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from checks.targets import logistic_path
-from reproduce import fluorescence_targets, ridge_readouts
+from reproduce import family_bounds, fluorescence_targets, marker_panels, ridge_readouts
 from verify_network import recount
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_paired_six_marker_panels(tmp_path):
+    markers = list("ABCDEFGH")
+    wide, narrow = np.random.default_rng(835).normal(size=(2, 2, 8, 35))
+    output = tmp_path / "six_marker_panels.csv"
+    marker_panels(wide[:, :2], narrow[:, :2], markers[:2], tmp_path)
+    assert not output.exists()
+    marker_panels(wide, narrow, markers, tmp_path)
+    result = pd.read_csv(output).set_index(
+        ["contrast", "source", "omitted_1", "omitted_2"]
+    )
+    assert len(result) == 168
+    pairs = list(combinations(markers, 2))
+    for label, values in (
+        ("gain20", wide),
+        ("gain1", narrow),
+        ("interaction", wide - narrow),
+    ):
+        columns = []
+        for source in (0, 1):
+            for pair in pairs:
+                keep = [i for i, name in enumerate(markers) if name not in pair]
+                columns.append(values[source, keep].mean(axis=0))
+        replicates = np.stack(columns, axis=1)
+        low, high = family_bounds(replicates)
+        observed = result.loc[label].sort_index()[["hits_per_96", "lo", "hi"]]
+        np.testing.assert_allclose(
+            observed, np.column_stack((replicates[0], low, high))
+        )
 
 
 def test_notebook_screen():
