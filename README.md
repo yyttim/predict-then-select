@@ -1,16 +1,28 @@
-# When Do Quantitative Labels Improve Top-k Cell Selection?
+# Training Objectives for Image-Based Top-k Cell Selection
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
 [Run the Colab experiment](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v10/notebooks/cell_screening.ipynb) · [Reproduce the study](REPRODUCE.md) · [Results tables](data/README.md)
 
-A lab has thousands of blood cells and 96 follow-up places. We used images alone to rank the candidates and counted how many selected cells belonged to the brightest tenth of each marker’s held slide. Averaged across eight markers in each of two BSCCM transfers, grading the brightest fifth of the training cells recovered **five to six more hits per list** than binary labels at the same cutoff. Grading only the brightest hundredth lost **three to five**. Ordinary regression on the full assay came within about two hits of broad grading.
+A lab has thousands of cells and 96 follow-up places. Which training objective finds the most high-expressing cells from images? We compare a classifier for high expression, regression on measured fluorescence, and a model of pairwise order. We then ask what a regression target can gain by keeping intensity differences among the brightest training cells.
 
 ## The screen
 
 Fluorescence supplied the training labels and the retrospective hit count. Only the transmitted-light images entered the held-cell scores. The 28 × 28 BSCCMNIST data contain 312,590 single-antibody cells across eight markers and two isolations. The specimens were stained and fixed before imaging. For each transfer we pretrained a CNN–ViT on separate antibody-cocktail cells from the source isolation, then fitted a readout for each marker using 64 labeled fields. We repeated the comparison on 40 matched field draws. [BSCCM data](https://doi.org/10.5061/dryad.sxksn038s) · [Image model](https://doi.org/10.1007/978-3-032-31666-0_41)
 
-Both readouts use the same training cells, features and squared-error loss. The binary target records gate membership. The graded target records log excess above the gate and assigns zero below it.
+## Classification, regression and ranking
+
+Ordinary regression fits the full fluorescence reading, a logistic classifier learns top-decile membership, and RankNet learns the complete order of the readings. With eight image components, classification had the highest mean yield of these three methods in eight of ten budget-by-transfer settings. With 128 components, regression led in nine of ten. [Learning curves](figures/objective-families.pdf) · [Microscopy results](data/objective_families/microscopy_yields.csv)
+
+More labeled fields increased the benefit of the richer image readout. Averaged across those three methods, expanding from 8 to 128 components gained 1.21 and 3.89 hits with 16 fields, rising to 15.25 and 22.17 with all fields. [Paired resource comparisons](data/objective_families/microscopy_resources.csv)
+
+![Mean high-expression cells among 96 nominations at five source-label budgets](figures/objective-families.png)
+
+## Keeping intensity above a training gate
+
+At 16 fields and eight components, upper-fifth grading beat the best conventional fit by 3.74 hits in A to B and 1.73 in B to A. With eight components and at least 256 fields, the classifier led all four methods in both transfers. With 128 components the graded fit had the highest mean yield at every tested budget. Its full-label gains over the best conventional fit were 1.38 and 1.75 hits, with both intervals spanning zero. [Best-control contrasts](data/objective_families/microscopy_best.csv) · [Grading and classification as labels increase](data/objective_families/microscopy_classifier_crossover.csv)
+
+To isolate the value of the readings, we fit two targets at each cutoff using the same cells, features and squared-error loss. The binary target records membership. The graded target records log excess above the cutoff and assigns zero below it. At 64 fields per marker, retaining the readings from the brightest fifth recovered five to six more hits than binary labels at the same cutoff. Retaining them only in the brightest hundredth lost three to five.
 
 Widening the training gate from 10% to 20% cost the binary predictor 4.31 hits in A to B and 3.70 in B to A. The same change gained 0.82 and 1.40 hits for the graded predictor. The interval for the 0.82-hit gain included zero. [Paired gate-width comparisons](data/gate_width.csv)
 
@@ -30,13 +42,7 @@ Shrinking each intensity difference and partially scrambling the readings can pr
 
 Averaging 64 independent reassignment scores before selecting reduced the mean deficit to 0.09 and 0.10 hits on the same training cells. [Score averaging](data/grade_channel/ensemble.csv) · [Measured pairing-strength experiment](data/grade_channel/partial_pairing.md) · [Rebuild the pairing curve in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v10/notebooks/cell_screening.ipynb)
 
-## Choosing a training target
-
-Ordinary regression fits the full fluorescence reading, a logistic classifier learns top-decile membership, and RankNet learns the complete order of the readings. With eight image components, classification had the highest mean yield of these three methods in eight of ten budget-by-transfer settings. With 128 components, regression led in nine of ten. [Learning curves](figures/objective-families.pdf) · [Microscopy results](data/objective_families/microscopy_yields.csv)
-
-More labeled fields increased the benefit of the richer image readout. Averaged across those three methods, expanding from 8 to 128 components gained 1.21 and 3.89 hits with 16 fields, rising to 15.25 and 22.17 with all fields. [Paired resource comparisons](data/objective_families/microscopy_resources.csv)
-
-At 16 fields and eight components, upper-fifth grading beat the best conventional fit by 3.74 hits in A to B and 1.73 in B to A. With eight components and at least 256 fields, the classifier led all four methods in both transfers. With 128 components the graded fit had the highest mean yield at every tested budget. Its full-label gains over the best conventional fit were 1.38 and 1.75 hits, with both intervals spanning zero. [Best-control contrasts](data/objective_families/microscopy_best.csv) · [Grading and classification as labels increase](data/objective_families/microscopy_classifier_crossover.csv)
+## Further comparisons
 
 Across the six cutoffs and two transfer directions, source validation and held screening agreed on the sign of the grading gain in 11 of 12 comparisons. The exception was the 10% cutoff in B to A, where the held advantage was 0.39 hits. [Source and held cutoff curves](data/gate_transfer/curves.csv)
 

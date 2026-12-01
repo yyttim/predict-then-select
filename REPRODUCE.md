@@ -1,6 +1,6 @@
 # Reproduce the screen
 
-The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v10/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields and ranks all 6,538 cells in the other preparation. It counts wins, ties and losses on all 40 CD3 lists per transfer and uses the eight-marker yields to compare widening the gate for binary and graded labels. It rebuilds the pairing-strength curves from 6,400 saved marker-by-draw results, compares four training objectives at 64 and all source fields, and recounts 2,560 lists from all 320 fine-tuned networks. The notebook runs on a CPU.
+The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v10/notebooks/cell_screening.ipynb) compares four training objectives on the same eight-marker microscopy panel at 64 fields and full labeling. It then fits five readouts to one CD3 training draw, recounts that marker's 96-cell lists, reconstructs the pairing-strength curves and verifies the fine-tuned networks' results. The notebook runs on a CPU.
 
 ## Fixed-feature experiment
 
