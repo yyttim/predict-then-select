@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from prepare import MARKERS
-from study import METHODS, SEEDS, high_group, hits, ridge, sha
+from study import CUTOFFS, METHODS, SEEDS, high_group, hits, ridge, sha
 from threadpoolctl import threadpool_limits
 
 MENU = ("raw", "B10", "Z10", "Z20")
@@ -31,39 +31,43 @@ def best_target(precision):
     return MENU[tied[0]], len(tied)
 
 
-def validation_precisions(x, y, donors, pool_size, seed):
+def validation_precisions(x, y, donors, pool_size, seed, methods=MENU):
     rng = np.random.default_rng(seed)
     outer = donor_folds(donors, rng)
+    columns = [METHODS.index(method) for method in methods]
     precisions = []
     slots = []
     for fold in range(3):
         train = outer != fold
         inner = donor_folds(donors[train], rng)
         weights, _, _ = ridge(x[train], y[train], inner)
-        weights = weights.reshape(x.shape[1], len(MARKERS), len(METHODS))[:, :, COLUMNS]
+        weights = weights.reshape(x.shape[1], len(MARKERS), len(METHODS))[:, :, columns]
         for donor in np.unique(donors[~train]):
             valid = donors == donor
             assert not (train & valid).any()
             n = valid.sum()
             k = max(1, (96 * n + pool_size - 1) // pool_size)
             scores = (x[valid] @ weights.reshape(x.shape[1], -1)).reshape(
-                n, len(MARKERS), len(MENU)
+                n, len(MARKERS), len(methods)
             )
             for marker in range(len(MARKERS)):
                 gold, _ = high_group(y[valid, marker])
                 precisions.append(hits(scores[:, marker], gold, k) / k)
             slots.append(k)
     assert len(slots) == 7 and len(precisions) == 7 * len(MARKERS)
-    return np.asarray(precisions).reshape(7, len(MARKERS), len(MENU)), sum(slots)
+    return np.asarray(precisions).reshape(7, len(MARKERS), len(methods)), sum(slots)
 
 
-def lock_choices(prepared, fits, prior_results, out, by_marker=False):
+def lock_choices(
+    prepared, fits, prior_results, out, by_marker=False, gate_curves=False
+):
     hashes = json.loads((prior_results / "head_hashes.json").read_text())
     hashes = {Path(p.replace("\\", "/")): digest for p, digest in hashes.items()}
     with np.load(prepared / "cells.npz") as f:
         donors = f["donors"]
     rows = []
     marker_rows = []
+    gate_rows = []
     for index, held in enumerate(np.unique(donors)):
         source = np.flatnonzero(donors != held)
         pool_size = len(donors) - len(source)
@@ -89,7 +93,12 @@ def lock_choices(prepared, fits, prior_results, out, by_marker=False):
                 donors[source[chosen]],
                 pool_size,
                 [int(seed), index, 64120],
+                METHODS if gate_curves else MENU,
             )
+            if gate_curves:
+                mean_precision = donor_scores.mean(axis=(0, 1))
+                gate_rows.append((held, draw, *mean_precision))
+                donor_scores = donor_scores[:, :, COLUMNS]
             scores = donor_scores.reshape(-1, len(MENU)).mean(axis=0)
             target, ties = best_target(scores)
             rows.append((held, draw, target, slots, ties, *scores))
@@ -116,20 +125,57 @@ def lock_choices(prepared, fits, prior_results, out, by_marker=False):
             f"Locked {len(marker_rows)} antigen choices. SHA256 {sha(source_file)}",
             flush=True,
         )
+    if gate_curves:
+        gate_file = out / "rna_source.csv"
+        pd.DataFrame(gate_rows, columns=["held", "draw", *METHODS]).to_csv(
+            gate_file, index=False
+        )
+        print(f"Locked source precision curves. SHA256 {sha(gate_file)}", flush=True)
     return choices
 
 
-def marker_yields(prior_results):
+def marker_yields(prior_results, methods=MENU):
     cases = pd.read_csv(prior_results / "cases.csv.gz")
     cases = cases[
         (cases.held == cases.protocol)
         & (cases.training_cells == 400)
-        & cases.method.isin(MENU)
+        & cases.method.isin(methods)
     ]
-    assert len(cases) == 8 * len(SEEDS) * len(MARKERS) * len(MENU)
+    assert len(cases) == 8 * len(SEEDS) * len(MARKERS) * len(methods)
     return cases.pivot(
         index=["held", "draw", "marker"], columns="method", values="hits"
     )
+
+
+def summarize_gate_curves(prior_results, out):
+    source = (
+        pd.read_csv(out / "rna_source.csv").set_index(["held", "draw"]).sort_index()
+    )
+    held = marker_yields(prior_results, METHODS).groupby(["held", "draw"]).mean()
+    pd.testing.assert_index_equal(source.index, held.index)
+    draws = []
+    for q in CUTOFFS:
+        binary, graded = f"B{q}", f"Z{q}"
+        validation = source[graded] - source[binary]
+        observed = held[graded] - held[binary]
+        draws.append(
+            pd.DataFrame(
+                {
+                    "upper_percent": q,
+                    "source_gain_pp": 100 * validation,
+                    "held_gain_hits": observed,
+                    "held_gain_pp": 100 * observed / 96,
+                    "choice_minus_binary_hits": observed.where(validation > 1e-12, 0.0),
+                }
+            )
+        )
+    donors = pd.concat(draws).groupby(["held", "upper_percent"]).mean()
+    donors.to_csv(out / "rna_donors.csv", float_format="%.8g")
+    by_gate = donors.groupby("upper_percent")
+    curve = by_gate.mean()
+    agrees = donors.source_gain_pp * donors.held_gain_pp > 0
+    curve["agreeing_donors"] = agrees.groupby("upper_percent").sum()
+    curve.to_csv(out / "rna_curves.csv", float_format="%.8g")
 
 
 def paired_bootstrap(per_donor):
@@ -271,12 +317,24 @@ if __name__ == "__main__":
         action="store_true",
         help="Also choose a separate target for each antigen in each source draw.",
     )
+    parser.add_argument(
+        "--gate-curves",
+        action="store_true",
+        help="Compare source and held gains at all six matched gates.",
+    )
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     with threadpool_limits(1):
         choices = lock_choices(
-            args.prepared, args.fits, args.prior_results, args.out, args.by_marker
+            args.prepared,
+            args.fits,
+            args.prior_results,
+            args.out,
+            args.by_marker,
+            args.gate_curves,
         )
         summarize(choices, args.prior_results, args.out)
         if args.by_marker:
             summarize_marker_choices(args.prior_results, args.out)
+        if args.gate_curves:
+            summarize_gate_curves(args.prior_results, args.out)
