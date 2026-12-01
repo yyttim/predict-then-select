@@ -7,6 +7,8 @@ import numpy as np
 import pandas as pd
 from numba import njit
 
+from reproduce import family_bounds
+
 
 @njit
 def count_lists(truth_order, rankings, groups, spatial_draws):
@@ -38,7 +40,8 @@ def count_lists(truth_order, rankings, groups, spatial_draws):
     return hits
 
 
-def recount(path):
+def recount(path, *, out=None):
+    """Recount overall yields, interactions and individual hits. Write full tables to out."""
     with np.load(path, allow_pickle=False) as data:
         if data["format"].item() != 1:
             raise ValueError("Unrecognized shortlist format")
@@ -56,6 +59,7 @@ def recount(path):
             raise ValueError("Unexpected training draws or method order")
         repeats = data["resamples"].item()
         averages = np.empty((2, repeats + 1, len(methods)))
+        yield_rows = []
         all_hits = []
         for b in (0, 1):
             rg = np.random.default_rng(610231 + b)
@@ -96,30 +100,57 @@ def recount(path):
                             (b, str(marker), int(seed), method, int(hits[0, i, h]))
                         )
             averages[b] = np.mean(by_marker, axis=0)
+            for marker, values in zip([*markers, "macro"], [*by_marker, averages[b]]):
+                lo, hi = np.quantile(values[1:], [0.025, 0.975], axis=0)
+                for k, method in enumerate(methods):
+                    yield_rows.append((b, marker, method, values[0, k], lo[k], hi[k]))
     gain20 = averages[:, :, 1] - averages[:, :, 0]
     gain1 = averages[:, :, 3] - averages[:, :, 2]
     delta = (gain20 - gain1).T
-    std = delta[1:].std(axis=0, ddof=1)
-    relative = np.abs((delta[1:] - delta[0]) / np.where(std > 0, std, 1))
-    width = np.quantile(relative.max(axis=1), 0.95) * std
-    yield_table = pd.DataFrame(
-        [(b, m, averages[b, 0, i]) for b in (0, 1) for i, m in enumerate(methods)],
-        columns=["source", "method", "hits96"],
-    )
+    interaction_lo, interaction_hi = family_bounds(delta)
     effect_table = pd.DataFrame(
         {
             "source": [0, 1],
             "gain20": gain20[:, 0],
             "gain1": gain1[:, 0],
             "interaction": delta[0],
-            "lo": delta[0] - width,
-            "hi": delta[0] + width,
+            "lo": interaction_lo,
+            "hi": interaction_hi,
         }
     )
     cases = pd.DataFrame(
         all_hits, columns=["source", "marker", "mask", "method", "hits96"]
     )
-    return yield_table, effect_table, cases
+    yields = pd.DataFrame(
+        yield_rows, columns=["source", "marker", "method", "hits96", "lo", "hi"]
+    )
+    if out is not None:
+        # One simultaneous family covers both gate-specific gains in both transfers.
+        # The two transfer interactions form their own family.
+        gains = np.stack([gain20.T, gain1.T], axis=-1).reshape(repeats + 1, 4)
+        lo, hi = family_bounds(gains)
+        rows = []
+        for b in (0, 1):
+            for k, name in enumerate(("intensity_at_20", "intensity_at_1")):
+                col = 2 * b + k
+                rows.append((b, name, gains[0, col], lo[col], hi[col]))
+            rows.append(
+                (b, "interaction", delta[0, b], interaction_lo[b], interaction_hi[b])
+            )
+        contrasts = pd.DataFrame(
+            rows, columns=["source", "contrast", "gain", "family_lo", "family_hi"]
+        )
+        out = Path(out)
+        out.mkdir(parents=True, exist_ok=True)
+        for name, table in (
+            ("network_yields", yields),
+            ("network_contrasts", contrasts),
+            ("network_interaction", effect_table),
+            ("network_cases", cases),
+        ):
+            table.to_csv(out / f"{name}.csv", index=False)
+    macro = yields.loc[yields.marker == "macro", ["source", "method", "hits96"]]
+    return macro.reset_index(drop=True), effect_table, cases
 
 
 if __name__ == "__main__":
@@ -132,9 +163,5 @@ if __name__ == "__main__":
     )
     parser.add_argument("--out", type=Path, default=Path("reproduced"))
     args = parser.parse_args()
-    yields, interaction, cases = recount(args.shortlists)
-    args.out.mkdir(parents=True, exist_ok=True)
-    yields.to_csv(args.out / "network_yields.csv", index=False)
-    interaction.to_csv(args.out / "network_interaction.csv", index=False)
-    cases.to_csv(args.out / "network_cases.csv", index=False)
+    _, interaction, _ = recount(args.shortlists, out=args.out)
     print(interaction.round(3).to_string(index=False))

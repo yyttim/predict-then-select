@@ -23,8 +23,18 @@ def test_notebook_screen():
     np.testing.assert_array_equal(hits, [76, 60, 76, 79, 80])
 
 
-def test_network_results():
-    _, effects, cases = recount(ROOT / "data/network_shortlists.npz")
+def test_network_results(tmp_path):
+    means, effects, cases = recount(ROOT / "data/network_shortlists.npz", out=tmp_path)
+    for name in ("network_yields", "network_contrasts"):
+        reproduced = pd.read_csv(tmp_path / f"{name}.csv")
+        published = pd.read_csv(ROOT / "data" / f"{name}.csv")
+        pd.testing.assert_frame_equal(
+            reproduced, published, check_exact=False, rtol=0, atol=5.1e-7
+        )
+    np.testing.assert_allclose(
+        means.hits96,
+        pd.read_csv(tmp_path / "network_yields.csv").query("marker == 'macro'").hits96,
+    )
     expected = pd.read_csv(ROOT / "data/network_contrasts.csv").query(
         "contrast == 'interaction'"
     )

@@ -85,11 +85,5 @@ if __name__ == "__main__":
     args.out.mkdir(parents=True, exist_ok=True)
     archive = args.out / "refit_shortlists.npz"
     build_shortlists(args.inputs, args.scores, archive)
-    yields, effects, cases = recount(archive)
-    for name, frame in (
-        ("network_yields", yields),
-        ("network_interaction", effects),
-        ("network_cases", cases),
-    ):
-        frame.to_csv(args.out / f"{name}.csv", index=False)
+    _, effects, _ = recount(archive, out=args.out)
     print(effects.round(3).to_string(index=False))
