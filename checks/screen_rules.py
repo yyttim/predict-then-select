@@ -28,6 +28,18 @@ from verify_network import count_lists
 
 HIT_PERCENT = (2, 5, 10, 20)
 EXCLUDED = {"CD19", "CD56", "CD123"}
+CHOICE_TARGETS = ("raw", "gate10%", "cens_log10%", "cens_log20%")
+CUTOFF_RULES = (
+    "cv_hits_shared",
+    "cv_spearman_shared",
+    "cv_hits_quantitative",
+    "cv_hits_per_marker",
+    "match_slot_fraction",
+    "fixed_upper20",
+    "raw",
+    "binary10",
+    "cv_quantitative_10_or_20",
+)
 
 
 def sha(path):
@@ -127,7 +139,7 @@ def count_hits(rankings, gold, group, draws, qs):
 
 
 def assess_one(task):
-    root, dest, b, j, shared_u, shared_rho, shared_q, broad_q = task
+    root, dest, b, j, shared_u, shared_rho, shared_q, broad_q, four_way = task
     test, held = read_marker(root, b, 1 - b, j)
     uid, y = held["ids"], held["fluorescence"]
     levels, g = np.unique(held["block"], return_inverse=True)
@@ -155,7 +167,7 @@ def assess_one(task):
         METHODS.index(m) for m in ("gate20%", "cens_log20%", "gate1%", "cens_log1%")
     ]
     coarse = np.zeros((N_BOOT + 1, 4))
-    policy = np.zeros((N_BOOT + 1, 9))
+    policy = np.zeros((N_BOOT + 1, len(CUTOFF_RULES) + 1))
     rows = []
     turnovers = []
     index = np.arange(len(uid))
@@ -180,6 +192,7 @@ def assess_one(task):
             0,
             METHODS.index("gate10%"),
             broad_q[z],
+            four_way[z],
         ]
         policy += v[:, candidates, 2] * weights[:, z, None]
         for q in CUTOFFS:
@@ -284,6 +297,7 @@ def run(inputs, out, jobs, reuse):
             with ProcessPoolExecutor(jobs) as ex:
                 hashes = dict(ex.map(prepare, tasks))
         picks = []
+        four_way_choices = []
         tests = []
         for b in range(2):
             utility = []
@@ -304,7 +318,20 @@ def run(inputs, out, jobs, reuse):
                 [METHODS.index("cens_log20%"), METHODS.index("cens_log10%")]
             )
             broad = broad_indices[util[:, broad_indices].argmax(axis=1)]
+            choice_indices = np.array([METHODS.index(name) for name in CHOICE_TARGETS])
+            choice_precision = util[:, choice_indices]
+            # Arithmetic ties can differ by a last bit after averaging fold precisions.
+            tied = np.isclose(
+                choice_precision,
+                choice_precision.max(axis=1, keepdims=True),
+                atol=1e-12,
+                rtol=0,
+            )
+            four_way = choice_indices[tied.argmax(axis=1)]
             for i, seed in enumerate(SEEDS):
+                four_way_choices.append(
+                    (b, seed, METHODS[four_way[i]], tied[i].sum(), *choice_precision[i])
+                )
                 picks.append(
                     (
                         b,
@@ -317,7 +344,7 @@ def run(inputs, out, jobs, reuse):
                 )
             tests.extend(
                 [
-                    (root, heads, b, j, first, second, third, broad)
+                    (root, heads, b, j, first, second, third, broad, four_way)
                     for j in range(len(markers))
                 ]
             )
@@ -333,11 +360,16 @@ def run(inputs, out, jobs, reuse):
             ],
         )
         choices.to_csv(out / "source_choices.csv", index=False)
+        pd.DataFrame(
+            four_way_choices,
+            columns=["source", "draw", "selected", "n_tied", *CHOICE_TARGETS],
+        ).to_csv(out / "choice_draws.csv", index=False)
         (out / "lock.json").write_text(
             json.dumps(
                 {
                     "heads": hashes,
                     "choices": sha(out / "source_choices.csv"),
+                    "four_way_choices": sha(out / "choice_draws.csv"),
                     "cutoffs": list(CUTOFFS),
                     "hit_percent": HIT_PERCENT,
                     "slots": 96,
@@ -392,18 +424,9 @@ def run(inputs, out, jobs, reuse):
         ],
         columns=["source", "check", "interaction", "lo", "hi"],
     ).to_csv(out / "spatial_check.csv", index=False)
-    pm = np.stack([r[4] for r in output]).reshape(2, 8, N_BOOT + 1, 9).mean(1)
-    names = [
-        "cv_hits_shared",
-        "cv_spearman_shared",
-        "cv_hits_quantitative",
-        "cv_hits_per_marker",
-        "match_slot_fraction",
-        "fixed_upper20",
-        "raw",
-        "binary10",
-        "cv_quantitative_10_or_20",
-    ]
+    policies = np.stack([r[4] for r in output]).reshape(2, 8, N_BOOT + 1, -1).mean(1)
+    names = CUTOFF_RULES
+    pm = policies[:, :, :-1]
     delta = pm - pm[:, :, [5]]
     mat = delta.transpose(1, 0, 2).reshape(N_BOOT + 1, 2 * len(names))
     lo, hi = family_bounds(mat)
@@ -432,6 +455,22 @@ def run(inputs, out, jobs, reuse):
             "hi": hi,
         }
     ).to_csv(out / "cutoff_choice_contrast.csv", index=False)
+    fixed = overall[:, :, [METHODS.index(name) for name in CHOICE_TARGETS], 2]
+    chosen = policies[:, :, -1]
+    choice_delta = (chosen[:, :, None] - fixed).transpose(1, 0, 2)
+    lo, hi = family_bounds(choice_delta.reshape(N_BOOT + 1, -1))
+    pd.DataFrame(
+        {
+            "choice_hits": np.repeat(chosen[:, 0], len(CHOICE_TARGETS)),
+            "fixed_hits": fixed[:, 0, :].ravel(),
+            "choice_minus_fixed": choice_delta[0].ravel(),
+            "sim_lo": lo,
+            "sim_hi": hi,
+        },
+        index=pd.MultiIndex.from_product(
+            [(0, 1), CHOICE_TARGETS], names=["source", "fixed"]
+        ),
+    ).to_csv(out / "choice_contrasts.csv")
     boundary = pd.DataFrame(
         [row for r in output for row in r[5]],
         columns=[
