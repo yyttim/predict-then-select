@@ -9,7 +9,10 @@ Source 0 denotes training on isolation A and screening isolation B. Source 1 rev
 | Table | Contents |
 | --- | --- |
 | [Cutoff curve](cutoff_curve.csv) | Mean hits per 96 cells for the quantitative and binary readouts at six training cutoffs. Intervals on their difference cover all six cutoffs and both directions. |
+| [Widening the gate](gate_width.csv) | Change from 10% to 20% with binary labels or with grades, and the difference between these changes. Units are hits per 96. Intervals jointly cover the six contrasts. |
+| [BSCCM](gate_transfer/curves.csv) and [RNA](gate_transfer/rna_curves.csv) source and held cutoff curves | Graded minus binary at each common cutoff. BSCCM validation holds out spatial blocks and RNA validation holds out source donors. [Methods and units](gate_transfer/README.md) |
 | [Shortlist changes](shortlist_changes.csv) | Number of cells exchanged between matched lists and the measured high cells entering and leaving. |
+| [Exchanges by rank](screen_rules/rank_exchanges.csv) | Counts and net hits per list for ranks 97–192 and ranks 193 onward. Each cell's rank comes from the fit that omitted it. The 20% graded fit is compared with both its binary counterpart and raw regression. |
 | [Baseline comparisons](baselines.csv) | Upper-20% quantitative regression minus raw regression or binary top-decile regression. Intervals cover the four comparisons jointly. |
 | [Logistic and ridge baselines](logistic_baselines.csv) | Upper-20% log-excess regression minus raw regression, binary top-decile ridge or binary top-decile logistic regression. Intervals cover six comparisons jointly. [Whole-pool metrics and shortlist yields](baseline_metrics.csv) use the same fitted models. |
 | [Alternative label scales](label_scales.csv) | Quantitative-minus-binary gain at each cutoff and its change across cutoffs for log, raw and percentile excess. [Absolute yields](label_scale_yields.csv) are hits per 96 selections. |

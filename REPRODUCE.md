@@ -1,6 +1,6 @@
 # Reproduce the screen
 
-The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v7/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields and ranks all 6,538 cells in the other preparation. It then counts wins, ties and losses on all 40 CD3 lists in each transfer. It rebuilds the pairing-strength curves from 6,400 saved marker-by-draw results and recounts 2,560 lists from all 320 fine-tuned networks. The notebook runs on a CPU.
+The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v8/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields and ranks all 6,538 cells in the other preparation. It counts wins, ties and losses on all 40 CD3 lists per transfer and uses the eight-marker yields to compare widening the gate for binary and graded labels. It rebuilds the pairing-strength curves from 6,400 saved marker-by-draw results and recounts 2,560 lists from all 320 fine-tuned networks. The notebook runs on a CPU.
 
 ## Fixed-feature experiment
 
@@ -19,6 +19,7 @@ The reference CPU environment used Python 3.13.4. The fitting scripts accept the
 | Output | Contents |
 | --- | --- |
 | `cutoff_curve.csv`, `marker_curve.csv` | Mean hits over eight markers and estimates for each marker at the six cutoffs. |
+| [gate_width.csv](data/gate_width.csv) | Change in hits per 96 from the 10% to the 20% training gate, separately for each encoding, and the difference between those changes. Intervals jointly cover all three contrasts in both directions. |
 | `markers.csv`, `training_size.csv` | Paired wide-minus-narrow gains by marker and by training-field budget, with simultaneous intervals. |
 | `six_marker_panels.csv` | Broad and extreme matched-gate gains and their difference after omitting each pair of markers. Intervals cover 28 panels in both directions jointly for each contrast. |
 | `interaction.csv`, `baselines.csv` | Difference in gains between the two cutoff endpoints and comparisons with raw regression and top-decile binary training. |
@@ -54,6 +55,13 @@ The accompanying mechanism and decision experiments run independently from the s
 - [Precision-at-k optimization and label-budget curve](checks/decision/README.md)
 - [Decision definitions, calibration on source fields and spatial checks](data/screen_rules/README.md)
 
+To compare the two encodings at each cutoff before and after transfer, run the commands below. The first saves the nested source-validation fits. The second uses those fits to compare source-fold precision with outcomes on the opposite preparation. Its [cutoff curves](data/gate_transfer/curves.csv) average over markers and draws. The first command also writes the [shortlist exchanges](data/screen_rules/rank_exchanges.csv), grouped by each entering or displaced cell's rank in the alternative list.
+
+```sh
+python -m checks.screen_rules cell-screening-inputs.zip --out rule-results --jobs 4
+python -m checks.gate_transfer cell-screening-inputs.zip rule-results --out gate-transfer
+```
+
 After running the grade-budget, finite-sample and decision experiments above, plot their fitted results:
 
 ```sh
@@ -76,6 +84,8 @@ The [SPO+ comparison](checks/decision/SPO.md) starts from the same reference fit
 ## Independent studies
 
 For the four-target validation rule in Table 1, reproduce the [BSCCM choices](data/screen_rules/choice.md), [RNA choices](data/external_cite/choice.md) and [brightfield choices](data/external_optical/choice.md). Their tables report selected and fixed-target yields on identical held pools.
+
+The [RNA source and held cutoff curves](data/gate_transfer/README.md#rna-to-protein-screen) use the same 400 labeled cells and hold out whole donors during validation. The guide gives the command for comparing binary and graded training at all six cutoffs.
 
 The [grade-weight comparison](data/grade_weight/README.md) uses a common penalty at each gate to compare binary labels, full excess and excess shrunk halfway toward its group mean in BSCCM and in the independent RNA study.
 
