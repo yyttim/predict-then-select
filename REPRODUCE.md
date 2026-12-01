@@ -1,6 +1,6 @@
 # Reproduce the screen
 
-The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v5/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields. It ranks all 6,538 cells in the opposite preparation and counts hits among the 96 selected. It also recounts the 2,560 lists from all 320 fine-tuned networks using their saved rankings. Both sections run on a CPU.
+The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-final/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields and ranks all 6,538 cells in the other preparation. It rebuilds the pairing-strength curves from 6,400 saved marker-by-draw results and recounts 2,560 lists from all 320 fine-tuned networks. The notebook runs on a CPU.
 
 ## Fixed-feature experiment
 
@@ -79,7 +79,7 @@ To verify the published neural-network results directly, run
 python verify_network.py --out reproduced
 ```
 
-This command recounts all 2,560 lists from the bundled image-score rankings, including every spatial resample, and writes `network_cases.csv`, `network_yields.csv` and `network_interaction.csv`.
+This command recounts all 2,560 lists, including the spatial resamples. It writes the per-list counts (`network_cases.csv`), marker and overall yields with pointwise intervals (`network_yields.csv`), the six paired contrasts with simultaneous intervals (`network_contrasts.csv`), and the two transfer summaries (`network_interaction.csv`).
 
 To retrain the four objectives, download and extract [cell-screening-images.zip](https://github.com/yyttim/predict-then-select/releases/download/cell-screening-final-2026/cell-screening-images.zip) (663 MB). It contains both source-isolation checkpoints, the four directional images of every single-antibody cell and the cell index used by the fixed-feature experiment. Use a CUDA build of PyTorch with bfloat16 support. The study used PyTorch 2.7.0, CUDA 12.8 and an RTX 5090.
 
@@ -89,6 +89,16 @@ python evaluate_refits.py cell-screening-images network-runs --out reproduced
 ```
 
 The first command trains 320 models for 20 epochs. Each completed model leaves its optical scores in `network-runs` and an interrupted run resumes from the next unfinished model. For a single training draw, add `--sources 0 --draws 0`. The evaluation command consumes a complete set of runs and rebuilds the shortlist archive before computing the paired estimates. To regenerate the four frozen feature matrices from the same images, checkpoints and stored source-only projections, use `python extract_features.py cell-screening-images --out reproduced/features`. The resulting directory is accepted by `reproduce.py` and `permute_grades.py`.
+
+### Starting from the original cocktail images
+
+[Source encoder and projection training](PRETRAIN.md) gives the preparation and fitting commands for the original BSCCMNIST cocktail slides. To use the resulting `encoder0.pt`, `encoder1.pt` and their matching projection maps, pass their directory to both downstream commands:
+
+```sh
+python extract_features.py cell-screening-images --encoders encoders --out reproduced/refit-features
+python reproduce.py reproduced/refit-features --out reproduced/refit-screen --jobs 4
+python finetune.py cell-screening-images --encoders encoders --out refit-network-runs
+```
 
 ## Inputs
 

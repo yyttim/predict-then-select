@@ -2,13 +2,13 @@
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Run the Colab experiment](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v5/notebooks/cell_screening.ipynb) · [Reproduce the study](REPRODUCE.md) · [Results tables](data/README.md)
+[Run the Colab experiment](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-final/notebooks/cell_screening.ipynb) · [Reproduce the study](REPRODUCE.md) · [Results tables](data/README.md)
 
-A screen has thousands of blood cells and 96 follow-up places. Does it help an image model to learn how far each training cell exceeds a fluorescence cutoff? Across two BSCCM isolations, keeping the readings for the brightest fifth recovered **five to six more high-expression cells per list** than binary labels at the same cutoff. At the upper-1% cutoff, binary labels recovered **three to five more hits** than grading. Ordinary regression on all intensities came within one to two hits of the broad graded target.
+A lab has thousands of blood cells and 96 follow-up places. We used images alone to rank the candidates and counted how many selected cells belonged to the brightest tenth of each marker’s held slide. Across two BSCCM transfers, grading the brightest fifth of the training cells recovered **five to six more hits per list** than binary labels at the same cutoff. Grading only the brightest hundredth lost **three to five**. Ordinary regression on the full assay came within about two hits of broad grading.
 
 ## The screen
 
-We rank each marker’s entire held-out slide using transmitted-light images. Fluorescence determines the training labels and, after selection, which cells actually belong to the brightest tenth of that slide. The 28 × 28 BSCCMNIST data contain 312,590 single-antibody cells across eight markers and two isolations. The specimens were stained and fixed before imaging. For each transfer we pretrained a CNN–ViT on separate antibody-cocktail cells from the source isolation, then fitted a readout for each marker using 64 labeled fields. We repeated the comparison on 40 matched field draws. [BSCCM data](https://doi.org/10.5061/dryad.sxksn038s) · [Image model](https://doi.org/10.1007/978-3-032-31666-0_41)
+Fluorescence supplied the training labels and the retrospective hit count. Only the transmitted-light images entered the held-cell scores. The 28 × 28 BSCCMNIST data contain 312,590 single-antibody cells across eight markers and two isolations. The specimens were stained and fixed before imaging. For each transfer we pretrained a CNN–ViT on separate antibody-cocktail cells from the source isolation, then fitted a readout for each marker using 64 labeled fields. We repeated the comparison on 40 matched field draws. [BSCCM data](https://doi.org/10.5061/dryad.sxksn038s) · [Image model](https://doi.org/10.1007/978-3-032-31666-0_41)
 
 Both readouts use the same training cells, features and squared-error loss. The binary target records gate membership. The graded target records log excess above the gate and assigns zero below it.
 
@@ -22,7 +22,7 @@ Assigning random intensities among above-gate cells cost roughly four hits at ei
 
 Keeping all binary memberships but revealing only four to six readings in the upper fifth reduced the gain to about 0.6 hits. Restoring the readings while shrinking their differences by half retained about 95% of the full gain. The precise value of every reading mattered less than having numerical distinctions across enough bright cells. Fine-tuning the whole network preserved a smaller wide-versus-narrow effect in both directions. [Reading counts](data/graded_support/README.md) · [Grade weights](data/grade_weight/README.md) · [Network results](data/network_contrasts.csv)
 
-Shrinking each intensity difference and partially scrambling the readings can produce identical expected ridge scores. At half the broad-gate signal, keeping every reading paired with the correct cell recovered 2.91 and 3.20 more hits than the partially reassigned fits. [Measured pairing-strength experiment](data/grade_channel/partial_pairing.md)
+Shrinking each intensity difference and partially scrambling the readings can produce identical expected ridge scores. At half the broad-gate signal, keeping every reading paired with the correct cell recovered 2.91 and 3.20 more hits than the partially reassigned fits. [Measured pairing-strength experiment](data/grade_channel/partial_pairing.md) · [Rebuild the pairing curve in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-final/notebooks/cell_screening.ipynb)
 
 ## Choosing a training target
 
