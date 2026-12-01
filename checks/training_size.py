@@ -20,7 +20,6 @@ from reproduce import (
     shortlist_hits,
 )
 
-
 SEEDS = (103, 307, 509, 701, 907, 1103)
 BUDGETS = (64, 256, 1024, None)
 
