@@ -159,6 +159,32 @@ def summarize(cases, out):
     groups = cases.groupby(keys).hits
     if not (groups.count() == len(MARKERS)).all():
         raise ValueError("Every donor, draw and target requires all eight antigens.")
+    # Compare the two donor-averaged endpoints after each marker omission.
+    endpoints = cases[
+        (cases.components == 128)
+        & cases.labels.isin(["400", "all"])
+        & cases.method.isin(["classify10", "Z20"])
+    ]
+    marker_means = (
+        endpoints.groupby(["labels", "donor", "marker", "method"]).hits.mean().unstack()
+    )
+    grade_gain = (marker_means.Z20 - marker_means.classify10).unstack("marker")
+    omissions = []
+    for marker in MARKERS:
+        gains = grade_gain.drop(columns=marker).mean(axis=1).unstack("labels")
+        starts, ends = gains["400"], gains["all"]
+        omissions.append(
+            (marker, starts.mean(), ends.mean(), int(((starts > 0) & (ends < 0)).sum()))
+        )
+    pd.DataFrame(
+        omissions,
+        columns=[
+            "omitted_marker",
+            "Z20_minus_classify10_400",
+            "Z20_minus_classify10_all",
+            "donors_switching_to_classification",
+        ],
+    ).to_csv(out / "crossover_marker_omissions.csv", index=False)
     means = groups.mean()
     donors = means.groupby(["components", "labels", "donor", "method"]).mean()
     donors.rename("hits").to_csv(out / "donors.csv")

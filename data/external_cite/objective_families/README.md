@@ -21,6 +21,8 @@ With 400 labels and 128 components, the graded target recovered 64.20 hits per 9
 
 Using squared loss on the same top-decile labels as the classifier divides the 3.80-hit shift into two paired changes. The graded target's advantage over binary ridge decreased by 1.12 [0.20, 2.03] hits, and binary ridge's advantage over cross-entropy decreased by 2.69 [1.55, 3.82]. The intervals jointly cover these two changes. Each fit retained its own source-selected penalty. [Decomposition at both budgets](budget_decomposition.csv)
 
+The [single-marker omissions](crossover_marker_omissions.csv) repeat the 400-cell and full-label comparison on the eight possible seven-marker panels. Every panel mean switched from grading to classification, and at least seven donors switched under every omission. Without CD123, all eight switched and the mean graded-minus-classification difference went from +1.02 to −1.98 hits. These panels share donors and markers.
+
 ## Reproduce
 
 Prepare the day-zero expression cohort and source RNA features using the [RNA study instructions](../../../checks/external_cite/README.md). Run from the repository root.
