@@ -1,9 +1,16 @@
 import numpy as np
+import pandas as pd
 from scipy.optimize import minimize
 from scipy.special import expit
 from sklearn.linear_model import LogisticRegression
 
-from checks.objective_families import pointwise_slopes, targets
+from checks.objective_families import (
+    FIELD_BUDGETS,
+    METHODS,
+    pointwise_slopes,
+    targets,
+    write_resource_comparison,
+)
 from checks.ranknet import PairLogistic, train_path
 from checks.targets import LOGIT_GRID
 
@@ -74,3 +81,33 @@ def test_classifier_matches_independently_tuned_cross_entropy():
     )
     final.fit(x, targets(y, y)[1])
     np.testing.assert_allclose(actual, final.coef_[0], rtol=1e-5, atol=1e-6)
+
+
+def test_conventional_gain_excludes_the_graded_and_restricted_pair_targets(tmp_path):
+    rng = np.random.default_rng(31)
+    shared = rng.normal(size=(31, 2, 5, 2, 1))
+    panel = np.repeat(shared, len(METHODS), axis=-1)
+    # The raw and graded slopes change by different amounts under extra features.
+    for j in range(len(FIELD_BUDGETS)):
+        panel[:, :, j, 1, METHODS.index("raw")] += 3 * (j + 1)
+        panel[:, :, j, 1, METHODS.index("Z20")] += 12 * (j + 1)
+        panel[:, :, j, 1, METHODS.index("RankNet20")] += 30 * (j + 1)
+    write_resource_comparison(panel, tmp_path)
+    table = pd.read_csv(tmp_path / "microscopy_resources.csv")
+    gains = table.query(
+        "objective == 'standard_mean' and contrast == '128_minus_8'"
+    ).set_index(["source", "fields"])
+    for s in (0, 1):
+        for budget in (16, 64, -1):
+            j = FIELD_BUDGETS.index(budget)
+            expected = shared[0, s, j, 1, 0] - shared[0, s, j, 0, 0] + j + 1
+            np.testing.assert_allclose(
+                gains.loc[(s, budget), "change"], expected, atol=1e-7
+            )
+    crossover = pd.read_csv(tmp_path / "microscopy_classifier_crossover.csv")
+    delta = crossover.query(
+        "source==0 and components==128 and limited_fields==16"
+    ).iloc[0]
+    np.testing.assert_allclose(
+        delta[["limited_minus_all", "lo", "hi", "joint_lo", "joint_hi"]], -48
+    )
