@@ -8,6 +8,8 @@ Source 0 denotes training on isolation A and screening isolation B. Source 1 rev
 
 | Table | Contents |
 | --- | --- |
+| [Regression, classification, pairwise ranking and ListNet](objective_families/listwise_yields.csv) | Yields for five conventional methods and upper-fifth grading at each field and feature budget. The [paired contrasts](objective_families/listwise_contrasts.csv) include a squared-error control using the same ordinal labels as ListNet. |
+| [Feature dimension and label budget across objective families](objective_families/listwise_capacity.csv) | Mean gain from 128 versus 8 components, weighting classification, regression and ranking equally, or weighting the five conventional methods equally. |
 | [Microscopy objective families](objective_families/README.md) | Classification, regression and pairwise ranking across field budgets, with paired comparisons against upper-fifth grading. |
 | [Grading versus classification](objective_families/microscopy_classifier_crossover.csv) | Change in the graded-minus-logistic advantage from 16 or 64 fields to full labeling at a fixed dimension. Positive values mean a larger advantage with limited labels. |
 | [Label budget and readout dimension](objective_families/microscopy_resources.csv) | Gain from 128 versus 8 image components at 16, 64 and all fields, for ordinary regression and equal-weight objective means. The standard mean covers ordinary regression, logistic classification and full-order RankNet. |

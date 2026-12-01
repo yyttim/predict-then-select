@@ -4,7 +4,7 @@ Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
 [Run the Colab experiment](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v10/notebooks/cell_screening.ipynb) · [Reproduce the study](REPRODUCE.md) · [Results tables](data/README.md)
 
-A lab has thousands of cells and 96 follow-up places. Which training objective finds the most high-expressing cells from images? We compare a classifier for high expression, regression on measured fluorescence, and a model of pairwise order. We then ask what a regression target can gain by keeping intensity differences among the brightest training cells.
+A lab has thousands of cells and 96 follow-up places. Which training objective finds the most high-expressing cells from images? We compare classification of high expression, regression on measured fluorescence, and ranking by pairwise or listwise loss. We then ask what a regression target can gain by keeping intensity differences among the brightest training cells.
 
 ## The screen
 
@@ -12,15 +12,17 @@ Fluorescence supplied the training labels and the retrospective hit count. Only 
 
 ## Classification, regression and ranking
 
-Ordinary regression fits the full fluorescence reading, a logistic classifier learns top-decile membership, and RankNet learns the complete order of the readings. With eight image components, classification had the highest mean yield of these three methods in eight of ten budget-by-transfer settings. With 128 components, regression led in nine of ten. [Learning curves](figures/objective-families.pdf) · [Microscopy results](data/objective_families/microscopy_yields.csv)
+Ordinary regression predicts fluorescence. A logistic classifier predicts membership in the top tenth. RankNet and RankSVM learn the full pairwise order. ListNet assigns relevance levels at the top 20%, 10% and 5% and fits the distribution these levels induce across candidate cells. All five use the same source-trained image features.
 
-More labeled fields increased the benefit of the richer image readout. Averaged across those three methods, expanding from 8 to 128 components gained 1.21 and 3.89 hits with 16 fields, rising to 15.25 and 22.17 with all fields. [Paired resource comparisons](data/objective_families/microscopy_resources.csv)
+With eight components, ListNet had the highest mean yield among these methods in eight of ten budget-by-transfer settings, and classification led in the other two. With 128 components, ordinary regression and ListNet each led five settings. In B to A, ListNet gained 10.53 hits over ordinary regression at 64 fields and eight components, then fell 3.62 hits behind it at full labeling and 128 components. In A to B it still led regression at full labeling. [All methods and budgets](data/objective_families/listwise_yields.csv) · [Paired comparisons](data/objective_families/listwise_contrasts.csv)
 
 ![Mean high-expression cells among 96 nominations at five source-label budgets](figures/objective-families.png)
 
+More labeled fields increased the benefit of richer image features. Weighting classification, regression and ranking equally, moving from 8 to 128 components gained 0.92 and 3.41 hits with 16 labeled fields, rising to 14.43 and 20.11 with all fields. [Paired resource comparisons](data/objective_families/listwise_capacity.csv)
+
 ## Keeping intensity above a training gate
 
-At 16 fields and eight components, upper-fifth grading beat the best of these three conventional fits by 3.74 hits in A to B and 1.73 in B to A. With eight components and at least 256 fields, the classifier led among these four methods in both transfers. With 128 components the graded fit had the highest mean yield at every tested budget. Its full-label gains over the strongest of the three baselines were 1.38 and 1.75 hits, with both intervals spanning zero. [Best-control contrasts](data/objective_families/microscopy_best.csv) · [Grading and classification as labels increase](data/objective_families/microscopy_classifier_crossover.csv)
+Among the five standard methods and upper-fifth graded regression, the graded fit had the highest mean yield in eight of ten settings at 128 components. ListNet led the other two. At full labeling, upper-fifth grading trailed the best baseline by 1.75 hits in A to B and exceeded it by 1.75 in B to A. [Whole-pool and shortlist outcomes](data/objective_families/microscopy_global.csv) · [Best-baseline comparisons](data/objective_families/listwise_contrasts.csv)
 
 To isolate the value of the readings, we fit two targets at each cutoff using the same cells, features and squared-error loss. The binary target records membership. The graded target records log excess above the cutoff and assigns zero below it. At 64 fields per marker, retaining the readings from the brightest fifth recovered five to six more hits than binary labels at the same cutoff. Retaining them only in the brightest hundredth lost three to five.
 

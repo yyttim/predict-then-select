@@ -71,7 +71,14 @@ def pointwise_slopes(x, y, folds):
             logistic_error[i] += np.sum(np.logaddexp(0, score) - binary[~train] * score)
 
 
-def screen(task):
+def family_slopes(x, y, folds):
+    raw, logistic, graded = pointwise_slopes(x, y, folds)
+    all_pairs, _ = fit_ranknet(x, y, folds)
+    upper_pairs, _ = fit_ranknet(x, y, folds, upper=True)
+    return np.column_stack([raw, logistic, all_pairs, upper_pairs, graded])
+
+
+def screen(task, methods=METHODS, fit=family_slopes):
     root, source, marker, budget = task
     x, train = read_marker(root, source, source, marker)
     test, held = read_marker(root, source, 1 - source, marker)
@@ -82,7 +89,7 @@ def screen(task):
     quota = np.full((N_BOOT + 1, 1), 96, dtype=np.int32)
     n_fields = len(np.unique(train["field"][train["fit"]]))
     full = budget < 0 or budget >= n_fields
-    panel = np.zeros((N_BOOT + 1, len(DIMENSIONS), len(METHODS)))
+    panel = np.zeros((N_BOOT + 1, len(DIMENSIONS), len(methods)))
     correlations = []
     truth_ranks = rankdata(held["fluorescence"])
     seeds = [103] if full else SEEDS
@@ -92,16 +99,13 @@ def screen(task):
             y = train["fluorescence"][sample]
             for size_index, size in enumerate(DIMENSIONS):
                 xx = x[sample, :size]
-                raw, logistic, graded = pointwise_slopes(xx, y, folds)
-                all_pairs, _ = fit_ranknet(xx, y, folds)
-                upper_pairs, _ = fit_ranknet(xx, y, folds, upper=True)
-                slopes = np.column_stack(
-                    [raw, logistic, all_pairs, upper_pairs, graded]
-                )
+                slopes = fit(xx, y, folds)
                 scores = test[:, :size] @ slopes
                 if (budget, size) in ((16, 8), (-1, 128)):
                     for method in ("raw", "Z20"):
-                        prediction = scores[:, METHODS.index(method)]
+                        if method not in methods:
+                            continue
+                        prediction = scores[:, methods.index(method)]
                         rho = np.corrcoef(truth_ranks, rankdata(prediction))[0, 1]
                         correlations.append((source, marker, budget, size, method, rho))
                 orders = np.stack([np.lexsort((held["ids"], -s)) for s in scores.T])

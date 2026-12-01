@@ -12,6 +12,8 @@ Each fit nominates 96 cells from a held single-antibody slide. A hit belongs to 
 
 RankNet uses a linear score on the same feature coordinates as regression and classification. The numerical implementation sums the smooth, symmetric part of the logistic loss on a cubic interpolation grid and calculates its signed, order-dependent term from the label midranks. Tied pairs contribute nothing. A test compares the loss, gradient and fitted ranking against explicit pair enumeration. [Original RankNet paper](https://doi.org/10.1145/1102351.1102363)
 
+The [extended benchmark](listwise_yields.csv) adds full-order and upper-fifth RankSVM and a linear ListNet fit. Its loss is the cross-entropy between the softmax of the fitted scores and the softmax of grades 0–3 defined at source percentiles 80, 90 and 95. An additional ridge fit uses squared error on these same grades. The [comparison table](listwise_contrasts.csv) pairs ListNet with raw regression, binary classification and same-label ridge. It also compares upper-fifth grading with the best mean yield among five standard fits (ordinary regression, classification, full-order RankNet, full-order RankSVM and ListNet). The paired intervals cover all named controls and both directions at a fixed field and component budget for each target. [ListNet paper](https://doi.org/10.1145/1273496.1273513)
+
 ## Resources and tuning
 
 We use the first 8 or all 128 components of the released optical feature map. Within each source draw, 16, 64, 256 or 1,024 labeled fields form nested sets. A budget of `-1` uses all eligible fields. There are 40 paired draws per marker until a budget exhausts its fields, when that marker contributes its full-data fit once. Source 0 trains on isolation A and screens B. Source 1 reverses the transfer.
@@ -34,6 +36,7 @@ Use the [released feature bundle](../../REPRODUCE.md). The command accepts eithe
 
 ```sh
 python -m checks.objective_families cell-screening-inputs.zip --out microscopy --jobs 4
+python -m checks.listwise_screen cell-screening-inputs.zip --out microscopy --jobs 4
 ```
 
 [Quarter-pretrained yields](quarter_pretraining.csv) use the same five objectives and field budgets on all 128 components of the encoder pretrained with 25% of eligible cocktail fields. The [encoder recipe and weights](../../PRETRAIN.md#quarter-field-pretraining) supply the corresponding source representation. With 16 labeled fields the graded fit gained 1.62 and 2.62 hits over the best conventional alternatives. With all source fields it gained 0.63 and 0.50. To reproduce that table, pass the quarter-pretrained feature bundle to the same program and retain the 128-component rows of its yield file.
