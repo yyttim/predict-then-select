@@ -26,11 +26,11 @@ def test_notebook_screen():
 def test_network_results(tmp_path):
     means, effects, cases = recount(ROOT / "data/network_shortlists.npz", out=tmp_path)
     for name in ("network_yields", "network_contrasts"):
-        reproduced = pd.read_csv(tmp_path / f"{name}.csv")
-        published = pd.read_csv(ROOT / "data" / f"{name}.csv")
-        pd.testing.assert_frame_equal(
-            reproduced, published, check_exact=False, rtol=0, atol=5.1e-7
+        reproduced = pd.read_csv(tmp_path / f"{name}.csv", float_precision="round_trip")
+        at_published_precision = reproduced.to_csv(
+            index=False, float_format="%.8g", lineterminator="\n"
         )
+        assert at_published_precision == (ROOT / "data" / f"{name}.csv").read_text()
     np.testing.assert_allclose(
         means.hits96,
         pd.read_csv(tmp_path / "network_yields.csv").query("marker == 'macro'").hits96,

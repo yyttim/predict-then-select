@@ -66,7 +66,7 @@ def recount(path, *, out=None):
             source = rg.multinomial(
                 len(masks), np.full(len(masks), 1 / len(masks)), repeats
             )
-            source = np.vstack((np.ones(len(masks)), source)) / len(masks)
+            source = np.vstack((np.ones(len(masks), dtype=source.dtype), source))
             by_marker = []
             for j, marker in enumerate(markers):
                 prefix = f"b{b}_a{j}_"
@@ -99,8 +99,11 @@ def recount(path, *, out=None):
                         all_hits.append(
                             (b, str(marker), int(seed), method, int(hits[0, i, h]))
                         )
-            averages[b] = np.mean(by_marker, axis=0)
-            for marker, values in zip([*markers, "macro"], [*by_marker, averages[b]]):
+            # Sum discrete hits across draws and markers before dividing.
+            marker_counts = np.stack(by_marker)
+            averages[b] = marker_counts.sum(axis=0) / (len(masks) * len(markers))
+            marker_means = marker_counts / len(masks)
+            for marker, values in zip([*markers, "macro"], [*marker_means, averages[b]]):
                 lo, hi = np.quantile(values[1:], [0.025, 0.975], axis=0)
                 for k, method in enumerate(methods):
                     yield_rows.append((b, marker, method, values[0, k], lo[k], hi[k]))
