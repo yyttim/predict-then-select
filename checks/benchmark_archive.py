@@ -7,7 +7,6 @@ from zipfile import ZipFile
 import pandas as pd
 
 KEYS = ["screen", "budget", "held_unit", "marker", "draw"]
-SCREENS = ("A to B", "B to A", "RNA to protein")
 MEMBERS = {
     "linear.csv": {"rank_svm_hits": "RankSVM", "upper_rank_svm_hits": "RankSVM20"},
     "trees.csv": {"lambda_mart_hits": "LambdaMART"},
@@ -16,6 +15,7 @@ MEMBERS = {
 
 def summarize(archive: Path) -> pd.DataFrame:
     tables = []
+    expected_groups = None
     with ZipFile(archive) as source:
         for member, methods in MEMBERS.items():
             with source.open(member) as stream:
@@ -23,8 +23,11 @@ def summarize(archive: Path) -> pd.DataFrame:
             counts = fits[["regression_hits", *methods]]
             if fits.duplicated(KEYS).any() or not counts.ge(0).all().all() or not counts.le(96).all().all():
                 raise ValueError(f"Invalid paired list counts in {member}")
-            if set(fits["screen"]) != set(SCREENS):
-                raise ValueError(f"Missing screen in {member}")
+            groups = set(fits[["screen", "budget", "held_unit", "marker"]].itertuples(index=False, name=None))
+            if expected_groups is None:
+                expected_groups = groups
+            if not groups or groups != expected_groups:
+                raise ValueError(f"Inconsistent screen, budget or marker sets in {member}")
 
             # An exhausted marker may have only one fit at a nominal partial budget.
             markers = fits.groupby(KEYS[:-1])[counts.columns].mean()
