@@ -1,7 +1,7 @@
 import numpy as np
 
 from checks.reference_gate import fixed_gate_hits
-from checks.screen_rules import count_hits
+from checks.screen_rules import count_hits, rank_exchanges
 
 
 def test_resampled_hits_match_explicit_cell_copies():
@@ -27,3 +27,19 @@ def test_resampled_hits_match_explicit_cell_copies():
                 picks = np.repeat(ranks, w[group[ranks]])[:96]
                 selected = np.bincount(picks, minlength=len(group))
                 assert found[i, j, q] == np.minimum(relevant, selected).sum()
+
+
+def test_rank_exchange_counts_use_the_other_models_order():
+    control = np.arange(10)
+    graded = np.array([2, 3, 6, 1, 8, 4, 7, 0, 5, 9])
+    high = np.isin(control, [0, 3, 6])
+    # At k=3, cells 3 and 6 enter from ranks 4 and 7; 1 and 0 fall to ranks 4 and 8.
+    assert rank_exchanges(graded, control, high, slots=3) == [
+        (1, 1, 1, 0),
+        (1, 1, 1, 1),
+    ]
+    assert rank_exchanges(control, graded, high, slots=3) == [
+        (1, 1, 0, 1),
+        (1, 1, 1, 1),
+    ]
+    assert rank_exchanges(graded, graded, high, slots=3) == [(0, 0, 0, 0)] * 2

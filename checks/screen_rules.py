@@ -138,6 +138,21 @@ def count_hits(rankings, gold, group, draws, qs):
     return out
 
 
+def rank_exchanges(graded, control, high, slots=96):
+    """Count exchanged cells in ranks k+1 to 2k and past 2k of the other order."""
+    entrants = np.setdiff1d(graded[:slots], control[:slots], assume_unique=True)
+    departures = np.setdiff1d(control[:slots], graded[:slots], assume_unique=True)
+    near_in = np.isin(entrants, control[slots : 2 * slots])
+    near_out = np.isin(departures, graded[slots : 2 * slots])
+    counts = []
+    for entered, left in (
+        (entrants[near_in], departures[near_out]),
+        (entrants[~near_in], departures[~near_out]),
+    ):
+        counts.append((len(entered), len(left), high[entered].sum(), high[left].sum()))
+    return counts
+
+
 def assess_one(task):
     root, dest, b, j, shared_u, shared_rho, shared_q, broad_q, four_way = task
     test, held = read_marker(root, b, 1 - b, j)
@@ -196,16 +211,18 @@ def assess_one(task):
         ]
         policy += v[:, candidates, 2] * weights[:, z, None]
         for q in CUTOFFS:
-            binary = ranks[METHODS.index(f"gate{q}%")]
             graded = ranks[METHODS.index(f"cens_log{q}%")]
-            entering = np.setdiff1d(graded[:96], binary[:96], assume_unique=True)
-            displaced = np.setdiff1d(binary[:96], graded[:96], assume_unique=True)
-            near_in = np.isin(entering, binary[96:192])
-            near_out = np.isin(displaced, graded[96:192])
-            near = high[entering[near_in]].sum() - high[displaced[near_out]].sum()
-            far = high[entering[~near_in]].sum() - high[displaced[~near_out]].sum()
-            assert near + far == high[graded[:96]].sum() - high[binary[:96]].sum()
-            turnovers.append((b, j, int(SEEDS[z]), q, near, far, len(entering)))
+            controls = [f"gate{q}%"]
+            if q == 20:
+                controls.append("raw")
+            for name in controls:
+                control = ranks[METHODS.index(name)]
+                counts = rank_exchanges(graded, control, high)
+                assert sum(e - l for _, _, e, l in counts) == (
+                    high[graded[:96]].sum() - high[control[:96]].sum()
+                )
+                for band, row in zip(("97-192", "193+"), counts, strict=True):
+                    turnovers.append((b, q, name, band, *row))
         for h, (method, order) in enumerate(zip(METHODS, ranks)):
             hit = int(v[0, h, 2])
             invs = float(index[high[order]].sum() - npos * (npos - 1) / 2)
@@ -487,21 +504,38 @@ def run(inputs, out, jobs, reuse):
     boundary.groupby(["source", "method"])[
         ["hits", "cross_pair_error_share", "below_list_error_share"]
     ].mean().to_csv(out / "rank_errors.csv")
-    turn = pd.DataFrame(
-        [v for item in output for v in item[9]],
+    turns = pd.DataFrame(
+        [row for result in output for row in result[9]],
         columns=[
             "source",
-            "marker",
-            "seed",
             "upper_percent",
-            "next_96_net_hits",
-            "past_192_net_hits",
-            "exchanged",
+            "control",
+            "other_rank",
+            "entered",
+            "left",
+            "high_entered",
+            "high_left",
         ],
     )
-    turn.groupby(["source", "upper_percent"])[
-        ["next_96_net_hits", "past_192_net_hits", "exchanged"]
-    ].mean().to_csv(out / "boundary_distance.csv")
+    groups = turns.groupby(["source", "upper_percent", "control", "other_rank"])
+    totals = groups[["entered", "left", "high_entered", "high_left"]].sum()
+    totals.insert(0, "paired_lists", groups.size())
+    totals["net_hits_per_list"] = (
+        totals.high_entered - totals.high_left
+    ) / totals.paired_lists
+    totals.to_csv(out / "rank_exchanges.csv")
+
+    matched = totals.reset_index().query("control != 'raw'")
+    keys = ["source", "upper_percent"]
+    distance = matched.pivot(
+        index=keys, columns="other_rank", values="net_hits_per_list"
+    )
+    distance = distance[["97-192", "193+"]].set_axis(
+        ["next_96_net_hits", "past_192_net_hits"], axis=1
+    )
+    entered = matched.groupby(keys).entered.sum()
+    distance["exchanged"] = entered / matched.groupby(keys).paired_lists.first()
+    distance.to_csv(out / "boundary_distance.csv")
     signal = []
     for b, j, v, _, _, _, s, small, big, _ in output:
         signal.append(
