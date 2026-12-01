@@ -160,6 +160,13 @@ def summarize(choices, prior_results, out):
         rows.append(row)
     summary = pd.DataFrame(rows)
     summary.to_csv(out / "choice_summary.csv", index=False)
+    wide, binary = names.index("Z20"), names.index("B10")
+    delta = per_donor[:, :, wide] - per_donor[:, :, binary]
+    lo, hi = np.quantile(reps[:, wide] - reps[:, binary], [0.025, 0.975])
+    pd.DataFrame(
+        [(delta.mean(), lo, hi, (delta.mean(axis=1) > 0).sum())],
+        columns=["Z20_minus_B10", "lo", "hi", "positive_donors"],
+    ).to_csv(out / "fixed_gate_contrast.csv", index=False)
     print(summary.round(3).to_string(index=False))
 
 
