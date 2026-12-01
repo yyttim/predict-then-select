@@ -13,13 +13,3 @@ Run after the [source-fold fits](../screen_rules/README.md):
 ```sh
 python -m checks.gate_transfer cell-screening-inputs.zip rule-results --out gate-transfer
 ```
-
-## RNA-to-protein screen
-
-In each held-donor comparison, the other seven donors supplied 400 labeled cells in each of 40 draws. Validation held out whole source donors and averaged over eight markers. This screen crossed from a gain at 20% to a loss at 10% in both the source and held precision curves. Across all six cutoffs the two curves had the same signs. The signs also agreed in 47 of 48 donor-by-cutoff means. Each held donor has a different source training pool, and those seven-donor pools overlap. [Six cutoffs](rna_curves.csv) · [Individual donors](rna_donors.csv) · [Source validation precision](rna_source.csv)
-
-Using the [RNA study inputs](../../checks/external_cite/README.md), run
-
-```sh
-python checks/external_cite/choose_target.py work/prepared work/fits work/results gate-transfer --gate-curves
-```
