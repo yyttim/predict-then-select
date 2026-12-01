@@ -189,6 +189,49 @@ def markers(data, dest):
     save(fig, dest, "markers")
 
 
+def gate_transfer(data, dest):
+    optical = pd.read_csv(data / "gate_transfer" / "curves.csv")
+    rna = pd.read_csv(data / "gate_transfer" / "rna_curves.csv")
+    panels = (
+        ("BSCCM, A to B", optical[optical.source == 0]),
+        ("BSCCM, B to A", optical[optical.source == 1]),
+        ("RNA, held donor", rna),
+    )
+    cutoffs = [20, 10, 5, 3, 2, 1]
+    fig, axes = plt.subplots(1, 3, figsize=(WIDTH, 2.06), sharey=True)
+    fig.subplots_adjust(left=0.127, right=0.982, bottom=0.25, top=0.738, wspace=0.19)
+    for ax, (title, frame) in zip(axes, panels, strict=True):
+        curve = frame.set_index("upper_percent").loc[cutoffs]
+        ax.axhline(0, color=GREY, lw=0.8)
+        ax.plot(
+            range(len(cutoffs)),
+            curve.source_gain_pp,
+            "s--",
+            color=GREY,
+            mfc="white",
+            lw=1.15,
+            label="Source validation",
+        )
+        ax.plot(
+            range(len(cutoffs)),
+            curve.held_gain_pp,
+            "o-",
+            color=TEAL,
+            lw=1.45,
+            label="Held screen",
+        )
+        ax.set_title(title, loc="left")
+        ax.set_xticks(range(len(cutoffs)), cutoffs)
+        ax.set_xlim(-0.27, len(cutoffs) - 0.73)
+        guide(ax, "y")
+    axes[0].set_ylim(-8.2, 8.2)
+    axes[0].set_yticks([-8, -4, 0, 4, 8])
+    axes[0].set_ylabel("Gain in precision\n(percentage points)")
+    fig.text(0.55, 0.04, "Upper fraction of training cells (%)", ha="center")
+    legend(fig, *axes[0].get_legend_handles_labels())
+    save(fig, dest, "gate-transfer")
+
+
 def training_size(data_dir, dest):
     data = pd.read_csv(data_dir / "training_size.csv", dtype={"training_fields": str})
     sizes = ["64", "256", "1024", "all"]
@@ -272,6 +315,7 @@ def main():
     training(args.tables, args.figures)
     pairing(args.tables, args.figures)
     markers(args.tables, args.figures)
+    gate_transfer(args.tables, args.figures)
 
 
 if __name__ == "__main__":
