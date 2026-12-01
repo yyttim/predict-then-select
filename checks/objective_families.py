@@ -156,6 +156,54 @@ def write_resource_comparison(panel, dest):
         columns=["objective", "contrast", "source", "fields", "change", "lo", "hi"],
     ).to_csv(dest / "microscopy_resources.csv", index=False, float_format="%.8g")
 
+    graded_minus_classification = graded - panel[..., METHODS.index("classify10")]
+    limited = graded_minus_classification[:, :, indices[:2]]
+    full = graded_minus_classification[:, :, indices[-1]]
+    attenuation = limited - full[:, :, None, :]
+    shape = attenuation.shape[1:]
+    joint_lo, joint_hi = (
+        v.reshape(shape) for v in family_bounds(attenuation.reshape(len(panel), -1))
+    )
+    rows = []
+    for d, width in enumerate(DIMENSIONS):
+        values = attenuation[..., d]
+        lo, hi = (
+            v.reshape(2, 2) for v in family_bounds(values.reshape(len(panel), -1))
+        )
+        for s in (0, 1):
+            for b, fields in enumerate(budgets[:2]):
+                rows.append(
+                    (
+                        s,
+                        width,
+                        fields,
+                        limited[0, s, b, d],
+                        full[0, s, d],
+                        values[0, s, b],
+                        lo[s, b],
+                        hi[s, b],
+                        joint_lo[s, b, d],
+                        joint_hi[s, b, d],
+                    )
+                )
+    pd.DataFrame(
+        rows,
+        columns=[
+            "source",
+            "components",
+            "limited_fields",
+            "graded_minus_classifier_limited",
+            "graded_minus_classifier_all",
+            "limited_minus_all",
+            "lo",
+            "hi",
+            "joint_lo",
+            "joint_hi",
+        ],
+    ).to_csv(
+        dest / "microscopy_classifier_crossover.csv", index=False, float_format="%.8g"
+    )
+
 
 def summarize(panel, correlations, dest):
     """All sampling units and methods remain paired through the final contrasts."""

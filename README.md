@@ -34,6 +34,8 @@ Averaging 64 independent reassignment scores before selecting reduced the mean d
 
 We compared upper-fifth grading with ordinary fluorescence regression, a logistic classifier for top-decile membership, and RankNet trained on the full intensity order. With 16 labeled fields and eight image components, grading found 3.74 more hits than the best conventional fit in A to B (ordinary regression) and 1.73 more in B to A (classification). With all fields and 128 components, those gains fell to 1.38 and 1.75 hits, and both intervals included zero. [Learning curves](figures/objective-families.pdf) · [Paired comparisons](data/objective_families/microscopy_best.csv)
 
+With eight image components, grading had the highest mean yield of the four targets at 16 and 64 fields in both transfers. The classifier led at 256 fields, 1,024 fields and full labeling. With 128 components, grading led at every tested budget. [Grading and classification as labels increase](data/objective_families/microscopy_classifier_crossover.csv)
+
 More labeled fields increased the benefit of the richer image readout. Averaged across the four objectives, using 128 components instead of eight gained 0.54 and 3.56 hits with 16 fields, rising to 15.44 and 21.22 with all fields. [Paired resource comparisons](data/objective_families/microscopy_resources.csv)
 
 Across the six cutoffs and two transfer directions, source validation and held screening agreed on the sign of the grading gain in 11 of 12 comparisons. The exception was the 10% cutoff in B to A, where the held advantage was 0.39 hits. [Source and held cutoff curves](data/gate_transfer/curves.csv)
