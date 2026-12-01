@@ -1,0 +1,7 @@
+sample,eligibility,source_events,held_events,raw,binary20,grade20,binary1,grade1,grade20_minus_binary20,grade1_minus_binary1,grade20_minus_raw,grade20_minus_raw_lo,grade20_minus_raw_hi
+Figure3_Blood_DNN_Validation,all_events,43053,7612,41.5375,36.95,47.1125,38.15,34.1625,10.1625,-3.9875,5.575,2.862033,8.287967
+Figure3d_Blood_Initial,all_events,43053,35776,33.3625,32.0625,33.575,26.35,25.0875,1.5125,-1.2625,0.2125,-4.789321,5.214321
+Figure2g_Blood_Initial,all_events,43053,27582,30.825,32.3,34.3375,25.675,24.5875,2.0375,-1.0875,3.5125,-0.38147,7.40647
+Figure3_Blood_DNN_Validation,recorded,35302,6196,56.425,47.9125,56.275,46.1375,41.45,8.3625,-4.6875,-0.15,-1.764258,1.464258
+Figure3d_Blood_Initial,recorded,35302,35776,35.95,36.625,35.175,25.0125,22.5625,-1.45,-2.45,-0.775,-3.94361,2.39361
+Figure2g_Blood_Initial,recorded,35302,27582,32.5,32.5,31.8,22.7875,23.975,-0.7,1.1875,-0.7,-2.8625,1.4625

@@ -14,6 +14,8 @@ The conditional intervals jointly cover the 12 comparisons with the four fixed t
 
 The original optical experiment had already evaluated these acquisitions when we defined the extension. Choices within each draw used only source labels and the held pool size. The source-validation precisions, all held hit counts and all paired intervals are in [choice_source.csv](choice_source.csv), [choice_lists.csv](choice_lists.csv) and [choice_contrasts.csv](choice_contrasts.csv).
 
+We also compared two fixed targets after fitting. Against the binary top-decile target, which uses the same fraction as the held hit definition, upper-fifth grading gained 4.89 [2.49, 7.29] hits on the authors’ validation acquisition, 2.33 [−2.60, 7.25] later that day and 1.56 [−1.95, 5.08] on the other date. These intervals use the same paired resamples and cover the three fixed-target contrasts jointly. The comparison changes both the training cutoff and the label encoding. [Fixed-target contrasts](fixed_grade20_binary10.csv).
+
 After running the [original optical study](../../checks/external_optical/README.md), run both stages from the repository root. The first stage saves and locks the choices and coefficients before the second reads held fluorescence.
 
 ```sh

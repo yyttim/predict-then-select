@@ -144,6 +144,13 @@ def fit(raw, prepared, out):
     )
 
 
+def simultaneous_widths(delta):
+    """95% maximum-standardized-deviation widths for one family of paired contrasts."""
+    sd = delta[1:].std(axis=0, ddof=1)
+    z = abs(delta[1:] - delta[0]) / np.where(sd > 0, sd, 1)
+    return np.quantile(z.reshape(len(z), -1).max(axis=1), 0.95) * sd
+
+
 def evaluate(raw, prepared, out):
     for name, sha in json.loads((out / "choice_lock.json").read_text()).items():
         if digest(out / name) != sha:
@@ -193,9 +200,7 @@ def evaluate(raw, prepared, out):
     pd.testing.assert_index_equal(replay.index, orig.index)
     np.testing.assert_array_equal(replay[["raw", "Z20"]], orig[["raw", "grade20"]])
     delta = curves[:, :, [-1]] - curves[:, :, :-1]
-    sd = delta[1:].std(axis=0, ddof=1)
-    z = abs(delta[1:] - delta[0]) / np.where(sd > 0, sd, 1)
-    width = np.quantile(z.max(axis=(1, 2)), 0.95) * sd
+    width = simultaneous_widths(delta)
     rows = []
     for r, s in enumerate(TEST):
         for h, method in enumerate(OPTIONS):
@@ -228,6 +233,20 @@ def evaluate(raw, prepared, out):
         ],
     )
     result.to_csv(out / "choice_contrasts.csv", index=False)
+    graded = curves[:, :, OPTIONS.index("Z20")]
+    binary = curves[:, :, OPTIONS.index("B10")]
+    fixed_delta = graded - binary
+    fixed_width = simultaneous_widths(fixed_delta)
+    pd.DataFrame(
+        {
+            "sample": TEST,
+            "Z20": graded[0],
+            "B10": binary[0],
+            "Z20_minus_B10": fixed_delta[0],
+            "lo": fixed_delta[0] - fixed_width,
+            "hi": fixed_delta[0] + fixed_width,
+        }
+    ).to_csv(out / "fixed_grade20_binary10.csv", index=False, float_format="%.6f")
     print(result.round(2).to_string(index=False))
 
 
