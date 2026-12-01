@@ -1,0 +1,64 @@
+{
+  "sources": {
+    "RNA": "GSM5008737",
+    "ADT": "GSM5008738",
+    "series": "GSE164378"
+  },
+  "cohort": "day 0",
+  "markers": {
+    "CD3": [
+      "CD3-1",
+      "CD3-2"
+    ],
+    "CD14": [
+      "CD14"
+    ],
+    "CD16": [
+      "CD16"
+    ],
+    "CD19": [
+      "CD19"
+    ],
+    "CD45": [
+      "CD45-2",
+      "CD45-1"
+    ],
+    "CD56": [
+      "CD56-2",
+      "CD56-1"
+    ],
+    "CD123": [
+      "CD123"
+    ],
+    "HLA-DR": [
+      "HLA-DR"
+    ]
+  },
+  "removed_isotype_channels": [
+    "Rat-IgG1-1",
+    "Rat-IgG2b",
+    "Rat-IgG1-2",
+    "Rag-IgG2c"
+  ],
+  "donor_n": {
+    "P1": 6443,
+    "P2": 5978,
+    "P3": 4698,
+    "P4": 5307,
+    "P5": 7020,
+    "P6": 6093,
+    "P7": 8909,
+    "P8": 8916
+  },
+  "source_UMI_totals": {
+    "RNA": {
+      "equal_fraction": 1.0,
+      "correlation": 1.0
+    },
+    "ADT": {
+      "equal_fraction": 0.015141293756090248,
+      "correlation": 0.999024380496516
+    }
+  },
+  "normalization": "Library totals recalculated from the distributed matrices. RNA totals exactly match metadata; the archived ADT QC column is highly correlated but not identical to the distributed 228-channel totals."
+}

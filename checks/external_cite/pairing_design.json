@@ -1,0 +1,6 @@
+{
+  "purpose": "Independently test image-to-grade pairing mechanism with RNA features.",
+  "observed_and_shuffled": "At upper 20% and 1%, hold fixed the primary binary target's selected penalty. Fit quantitative normalized excess, the binary gate, and random reassignments of the same excesses among upper training cells only. Rank each shuffled model separately.",
+  "assignments": "One complete random cyclic round of assignments over the high group if enough, otherwise enough independent rounds to reach at least 16 permutations per source fit. Empirical threshold ties that straddle the binary boundary use unbiased random subset membership in shuffle arms while preserving exact high count. Report such cases and test tied-boundary frequency.",
+  "experiment": "All eight leave-one-donor-out folds, original 40 limited-label draws. Other designs and all-label fits retain only original targets. Compare observed minus shuffled and shuffled minus binary for both cutoffs; donor summaries pre-specified."
+}
