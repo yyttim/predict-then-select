@@ -9,15 +9,39 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from choose_target import folds, load_acquisition
-from study import MARKERS, SEEDS, TEST, TRAIN, hits_curve, temporal_blocks
+from sklearn.linear_model import Ridge
+from study import MARKERS, PENALTIES, SEEDS, TEST, TRAIN, hits_curve, temporal_blocks
 from threadpoolctl import threadpool_limits
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from checks.objective_families import CONVENTIONAL, METHODS, pointwise_slopes
+from checks.listnet import listnet_readout, relevance_levels
+from checks.objective_families import CONVENTIONAL, pointwise_slopes
+from checks.objective_families import METHODS as ORIGINAL_METHODS
 from checks.ranknet import fit_ranknet
+from checks.ranksvm import fit_ranksvm
 from reproduce import N_BOOT, family_bounds
 
 BUDGETS = (100, 400, 1600, -1)
+METHODS = (*ORIGINAL_METHODS, "RankSVM", "ListNet", "ordinal_ridge")
+
+
+def ordinal_ridge(x, y, folds):
+    """Fit squared error on the training-side 0/1/2/3 levels used by ListNet."""
+    errors = np.zeros(len(PENALTIES))
+    for fold in np.unique(folds):
+        train = folds != fold
+        grades = relevance_levels(y, y[train])
+        for i, alpha in enumerate(PENALTIES):
+            model = Ridge(alpha=train.sum() * alpha, solver="cholesky").fit(
+                x[train], grades[train]
+            )
+            errors[i] += np.square(model.predict(x[~train]) - grades[~train]).sum()
+    penalty = PENALTIES[errors.argmin()]
+    return (
+        Ridge(alpha=len(x) * penalty, solver="cholesky")
+        .fit(x, relevance_levels(y, y))
+        .coef_
+    )
 
 
 def fit_chunk(task):
@@ -50,8 +74,22 @@ def fit_chunk(task):
             ordinary, classifier, graded = pointwise_slopes(xx, yy, cv)
             all_pairs, _ = fit_ranknet(xx, yy, cv)
             upper_pairs, _ = fit_ranknet(xx, yy, cv, upper=True)
+            svm, _ = fit_ranksvm(xx, yy, cv)
+            listed, _ = listnet_readout(xx, yy, cv, PENALTIES)
+            ordinal = ordinal_ridge(xx, yy, cv)
             heads.append(
-                np.column_stack((ordinary, classifier, all_pairs, upper_pairs, graded))
+                np.column_stack(
+                    (
+                        ordinary,
+                        classifier,
+                        all_pairs,
+                        upper_pairs,
+                        graded,
+                        svm,
+                        listed,
+                        ordinal,
+                    )
+                )
             )
     return budget, marker, draws, heads
 
@@ -102,10 +140,99 @@ def screen(raw, prepared, out, fitted):
     return scores
 
 
+def ranking_comparisons(scores, out):
+    pairs = list(combinations(range(len(METHODS)), 2))
+    rankers = [METHODS.index(k) for k in ("RankNet", "RankSVM", "ListNet")]
+    pointwise = [
+        METHODS.index(k) for k in ("raw", "classify10", "Z20", "ordinal_ridge")
+    ]
+    comparisons, best = [], []
+    for b, panel in zip(BUDGETS, scores, strict=True):
+        differences = np.stack(
+            [panel[:, :, a] - panel[:, :, j] for a, j in pairs], axis=-1
+        )
+        lo, hi = family_bounds(differences.reshape(len(panel), -1))
+        lo, hi = lo.reshape(differences.shape[1:]), hi.reshape(differences.shape[1:])
+        grid = panel[:, :, rankers, None] - panel[:, :, None, pointwise]
+        lower, upper = family_bounds(grid.reshape(len(panel), -1))
+        lower, upper = lower.reshape(grid.shape[1:]), upper.reshape(grid.shape[1:])
+        for r, name in enumerate(TEST):
+            for i, (a, j) in enumerate(pairs):
+                comparisons.append(
+                    (
+                        name,
+                        b,
+                        METHODS[a],
+                        METHODS[j],
+                        differences[0, r, i],
+                        lo[r, i],
+                        hi[r, i],
+                    )
+                )
+            scores_here = panel[0, r]
+            a = rankers[scores_here[rankers].argmax()]
+            j = pointwise[scores_here[pointwise].argmax()]
+            best.append(
+                (
+                    name,
+                    b,
+                    METHODS[a],
+                    METHODS[j],
+                    scores_here[a] - scores_here[j],
+                    lower[r].min(axis=1).max(),
+                    upper[r].min(axis=1).max(),
+                )
+            )
+    change = scores[BUDGETS.index(-1)] - scores[BUDGETS.index(400)]
+    rank_change = change[:, :, rankers] - change[:, :, [METHODS.index("raw")]]
+    lo, hi = family_bounds(rank_change.reshape(len(change), -1))
+    lo, hi = lo.reshape(rank_change.shape[1:]), hi.reshape(rank_change.shape[1:])
+    rows = [
+        (name, METHODS[m], rank_change[0, r, j], lo[r, j], hi[r, j])
+        for r, name in enumerate(TEST)
+        for j, m in enumerate(rankers)
+    ]
+    pd.DataFrame(
+        rows,
+        columns=[
+            "acquisition",
+            "ranker",
+            "change_in_gain_vs_raw_400_to_all",
+            "lo",
+            "hi",
+        ],
+    ).to_csv(out / "ranking_budget_change.csv", index=False)
+    pd.DataFrame(
+        comparisons,
+        columns=[
+            "acquisition",
+            "labels",
+            "first",
+            "second",
+            "first_minus_second",
+            "lo",
+            "hi",
+        ],
+    ).to_csv(out / "ranking_contrasts.csv", index=False)
+    pd.DataFrame(
+        best,
+        columns=[
+            "acquisition",
+            "labels",
+            "best_ranker",
+            "best_pointwise",
+            "ranker_minus_pointwise",
+            "lo",
+            "hi",
+        ],
+    ).to_csv(out / "best_ranker.csv", index=False)
+
+
 def summarize(scores, out):
+    ranking_comparisons(scores, out)
     means, contrasts, best = [], [], []
     menu = [METHODS.index(m) for m in CONVENTIONAL]
-    pairs = list(combinations(range(len(METHODS)), 2))
+    pairs = list(combinations(range(len(ORIGINAL_METHODS)), 2))
     for ib, budget in enumerate(BUDGETS):
         panel = scores[ib]
         diff = np.stack([panel[:, :, i] - panel[:, :, j] for i, j in pairs], axis=-1)
@@ -143,7 +270,7 @@ def summarize(scores, out):
             )
     # The same block resamples evaluate the paired change from 400 to all labels.
     change = scores[BUDGETS.index(-1)] - scores[BUDGETS.index(400)]
-    alternatives = [method for method in METHODS if method != "raw"]
+    alternatives = [method for method in ORIGINAL_METHODS if method != "raw"]
     compared = (
         change[:, :, [METHODS.index(key) for key in alternatives]]
         - change[:, :, [METHODS.index("raw")]]
