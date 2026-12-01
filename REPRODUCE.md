@@ -1,6 +1,6 @@
 # Reproduce the screen
 
-The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v9/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields and ranks all 6,538 cells in the other preparation. It counts wins, ties and losses on all 40 CD3 lists per transfer and uses the eight-marker yields to compare widening the gate for binary and graded labels. It rebuilds the pairing-strength curves from 6,400 saved marker-by-draw results, compares four training objectives at 64 and all source fields, and recounts 2,560 lists from all 320 fine-tuned networks. The notebook runs on a CPU.
+The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v10/notebooks/cell_screening.ipynb) fits five predictors on one draw of 64 CD3-labeled fields and ranks all 6,538 cells in the other preparation. It counts wins, ties and losses on all 40 CD3 lists per transfer and uses the eight-marker yields to compare widening the gate for binary and graded labels. It rebuilds the pairing-strength curves from 6,400 saved marker-by-draw results, compares four training objectives at 64 and all source fields, and recounts 2,560 lists from all 320 fine-tuned networks. The notebook runs on a CPU.
 
 ## Fixed-feature experiment
 
@@ -34,7 +34,7 @@ The 1,999 paired resamples vary training draws and spatial blocks in the target 
 python -m checks.objective_families cell-screening-inputs.zip --out reproduced/objective-families --jobs 4
 ```
 
-The [microscopy comparison](data/objective_families/README.md) fits the same image features across five field budgets. Ordinary regression predicts the measured fluorescence. The logistic classifier predicts top-decile membership by binary cross-entropy. RankNet compares ordered pairs of cells. Upper-fifth regression predicts positive log excess above the training cutoff. Each source validation fold uses cutoffs from its training side. The [quarter-field pretraining check](data/objective_families/quarter_pretraining.csv) repeats the microscopy screen after pretraining the encoder on one quarter of the eligible source fields. The [encoder recipe and weights](PRETRAIN.md#quarter-field-pretraining) reproduce that comparison. The [RNA comparison](data/external_cite/objective_families/README.md) uses the prepared donor files from the [RNA study](checks/external_cite/README.md).
+The [microscopy comparison](data/objective_families/README.md) fits the same image features across five field budgets. Ordinary regression predicts the measured fluorescence. The logistic classifier predicts top-decile membership by binary cross-entropy. RankNet compares ordered pairs of cells. Upper-fifth regression predicts positive log excess above the training cutoff. Each source validation fold uses cutoffs from its training side. The [resource contrasts](data/objective_families/microscopy_resources.csv) pair the 8- and 128-component fits across the same budgets, candidate slides and resamples. The [quarter-field pretraining check](data/objective_families/quarter_pretraining.csv) repeats the microscopy screen after pretraining the encoder on one quarter of the eligible source fields. The [encoder recipe and weights](PRETRAIN.md#quarter-field-pretraining) reproduce that comparison.
 
 ### Label scales and logistic baseline
 
@@ -52,7 +52,7 @@ The [full-range versus upper-fifth table](data/regression_scale.csv) crosses raw
 python -m checks.marker_panel cell-screening-inputs.zip --out reproduced/marker-panel --jobs 4
 ```
 
-This command counts how often upper-fifth grading won, tied or lost against a matched binary gate, a binary top-decile target and ordinary regression. It also compares choosing a training target separately for each marker with choosing one target using validation precision across all eight. The same four targets and tie order are used throughout. For RNA, run the [donor-based comparison](data/external_cite/choice.md#reproduction) with `--by-marker`. [BSCCM input and outputs](data/marker_panel/README.md)
+This command counts how often upper-fifth grading won, tied or lost against a matched binary gate, a binary top-decile target and ordinary regression. It also compares choosing a training target separately for each marker with choosing one target using validation precision across all eight. The same four targets and tie order are used throughout. [BSCCM input and outputs](data/marker_panel/README.md)
 
 ## Mechanism and decision experiments
 
@@ -88,17 +88,11 @@ python -m checks.channels.boundary cell-screening-inputs.zip --out reproduced/bo
 python -m checks.capacity cell-screening-inputs.zip --out reproduced/capacity --jobs 4
 ```
 
-The [SPO+ comparison](checks/decision/SPO.md) starts from the same reference fits as the precision ramp. It covers three label budgets for binary costs and an upper-fifth continuous payoff at 64 fields. Use its budget command to rebuild the precision-ramp and SPO+ budget figure. The [waveform check](data/external_optical/waveform_sensitivity.md) rebuilds both brightfield eligibility rules from the five public acquisitions.
+The [SPO+ comparison](checks/decision/SPO.md) starts from the same reference fits as the precision ramp. It covers three label budgets for binary costs and an upper-fifth continuous payoff at 64 fields. Use its budget command to rebuild the precision-ramp and SPO+ budget figure.
 
-## Independent studies
+## Independent brightfield acquisitions
 
-For the four-target source validation rule, reproduce the [BSCCM choices](data/screen_rules/choice.md), [RNA choices](data/external_cite/choice.md) and [brightfield choices](data/external_optical/choice.md). Their tables report selected and fixed-target yields on identical held pools.
-
-The [RNA source and held cutoff curves](data/gate_transfer/README.md#rna-to-protein-screen) use the same 400 labeled cells and hold out whole donors during validation. The guide gives the command for comparing binary and graded training at all six cutoffs.
-
-The [grade-weight comparison](data/grade_weight/README.md) uses a common penalty at each gate to compare binary labels, full excess and excess shrunk halfway toward its group mean in BSCCM and in the independent RNA study.
-
-The [RNA-to-protein replication](checks/external_cite/README.md) starts from the public day-0 blood-cell data and holds out each of eight donors. The [brightfield replication](checks/external_optical/README.md) uses three complete evaluation acquisitions from an independent sorting study. Both directories give the original source files, preparation steps and commands to regenerate the 96-cell results.
+The [brightfield study](checks/external_optical/README.md) gives the original files, preparation steps and commands for three held acquisitions. Its [eligibility check](data/external_optical/waveform_sensitivity.md) compares upper-fifth grading with ordinary regression before and after excluding events with two all-zero fluorescence traces.
 
 ## Fine-tuned CNN-ViT
 

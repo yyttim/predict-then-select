@@ -113,9 +113,54 @@ def screen(task):
     return source, marker, budget, panel, correlations
 
 
+def write_resource_comparison(panel, dest):
+    """Compare two readout dimensions and three source label budgets on matched panels."""
+    budgets = (16, 64, -1)
+    indices = [FIELD_BUDGETS.index(b) for b in budgets]
+    low, high = [DIMENSIONS.index(d) for d in (8, 128)]
+    raw = panel[..., METHODS.index("raw")]
+    graded = panel[..., METHODS.index("Z20")]
+    canonical = [METHODS.index(m) for m in (*CONVENTIONAL, "Z20")]
+    rows = []
+
+    def record(name, contrast, fields, values):
+        lo, hi = family_bounds(values.reshape(len(values), -1))
+        lo, hi = lo.reshape(2, -1), hi.reshape(2, -1)
+        for s in (0, 1):
+            for b, field in enumerate(fields):
+                rows.append(
+                    (name, contrast, s, field, values[0, s, b], lo[s, b], hi[s, b])
+                )
+
+    for name, values in (
+        ("raw", raw),
+        ("four_target_mean", panel[..., canonical].mean(axis=-1)),
+    ):
+        gain = (values[..., high] - values[..., low])[:, :, indices]
+        record(name, "128_minus_8", budgets, gain)
+        record(
+            name,
+            "dimension_gain_all_minus_limited",
+            budgets[:2],
+            gain[:, :, -1, None] - gain[:, :, :2],
+        )
+    advantage = (graded[..., high] - raw[..., high])[:, :, indices]
+    record(
+        "Z20_minus_raw",
+        "advantage_all_minus_limited",
+        budgets[:2],
+        advantage[:, :, -1, None] - advantage[:, :, :2],
+    )
+    pd.DataFrame(
+        rows,
+        columns=["objective", "contrast", "source", "fields", "change", "lo", "hi"],
+    ).to_csv(dest / "microscopy_resources.csv", index=False, float_format="%.8g")
+
+
 def summarize(panel, correlations, dest):
     """All sampling units and methods remain paired through the final contrasts."""
     dest.mkdir(parents=True, exist_ok=True)
+    write_resource_comparison(panel, dest)
     graded = METHODS.index("Z20")
     others = [METHODS.index(method) for method in CONVENTIONAL]
     yields, contrasts, best = [], [], []
