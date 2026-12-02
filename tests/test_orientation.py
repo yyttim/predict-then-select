@@ -1,7 +1,12 @@
 import numpy as np
 
-from checks.objective_families import targets
+from checks.listnet import listnet_readout
+from checks.objective_families import pointwise_slopes, targets
+from checks.orientation.encodings import encodings
+from checks.orientation.refit_controls import classification_and_ranking
 from checks.orientation.screen import fit
+from checks.ranknet import fit_ranknet
+from reproduce import PENALTIES
 
 
 def test_four_view_ridge_matches_explicit_augmentation():
@@ -45,3 +50,32 @@ def test_four_view_ridge_matches_explicit_augmentation():
     np.testing.assert_allclose(augmented, explicit(views, mean), atol=1e-11, rtol=1e-11)
     unmodified, copies = fit([x] * 4, x, rows, y, folds)
     np.testing.assert_allclose(copies, unmodified, atol=1e-12, rtol=1e-12)
+
+
+def test_six_targets_use_only_the_reference_fold_for_their_gates():
+    reference = np.arange(1, 101, dtype=float)
+    readings = np.array([2, 81, 87, 92, 98, 1000], dtype=float)
+    expected = np.column_stack(
+        (
+            readings,
+            np.log(readings),
+            [0, 1, 1, 1, 1, 1],
+            [0, 1, 1, 2, 3, 3],
+            np.maximum(readings - 81, 0),
+            np.maximum(np.log(readings / 81), 0),
+        )
+    )
+    np.testing.assert_allclose(encodings(readings, reference), expected)
+
+
+def test_duplicate_views_reproduce_single_view_conventional_scores():
+    rng = np.random.default_rng(202603)
+    x = rng.normal(size=(60, 9))
+    y = np.exp(x[:, 0] + rng.normal(size=len(x)))
+    folds = np.arange(len(y)) % 3
+    _, logistic, _ = pointwise_slopes(x, y, folds)
+    listnet, _ = listnet_readout(x, y, folds, PENALTIES)
+    ranknet, _ = fit_ranknet(x, y, folds)
+    repeated = classification_and_ranking([x] * 4, x, y, folds)
+    for actual, expected in zip(repeated, (logistic, listnet, ranknet), strict=True):
+        np.testing.assert_allclose(x @ actual, x @ expected, rtol=1e-5, atol=1e-6)

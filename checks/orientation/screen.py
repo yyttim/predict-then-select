@@ -69,12 +69,17 @@ def view_bank(root, folder, source, batch, marker):
     return views, sum(views) / len(views), rows
 
 
-def fit(views, mean, rows, y, folds):
-    errors = np.zeros((2, len(PENALTIES), 2))
+def regression_targets(y, reference):
+    return targets(y, reference)[0]
+
+
+def fit(views, mean, rows, y, folds, encode=regression_targets):
+    full_labels = encode(y, y)
+    errors = np.zeros((2, len(PENALTIES), full_labels.shape[1]))
     for f in [*np.unique(folds), None]:
         train = np.ones(len(y), bool) if f is None else folds != f
         take = rows[train]
-        labels, _ = targets(y, y[train])
+        labels = full_labels if f is None else encode(y, y[train])
         response = labels[train]
         center_y = response.mean(0)
         weights = []

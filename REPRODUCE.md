@@ -2,7 +2,7 @@
 
 The report trains on preparation B and screens preparation A. Preparation B is `source = 1` in the result tables and uses encoder 1 in the input bundles. Each marker has its own held candidate pool. Select its 96 highest scores, count cells in the brightest measured tenth and average these counts equally over the eight markers.
 
-[Run the CPU notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v12/notebooks/cell_screening.ipynb) to fit five CD3 readouts, reconstruct their lists and inspect the study comparisons. The sample contains the first of the 40 B training draws (seed 5391345) and every CD3 candidate in A. Candidate images contribute only their features to fitted scores. The notebook checks each input by SHA-256.
+[Run the CPU notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v13/notebooks/cell_screening.ipynb) to fit five CD3 readouts, reconstruct their lists and inspect the study comparisons. The sample contains the first of the 40 B training draws (seed 5391345) and every CD3 candidate in A. Candidate images contribute only their features to fitted scores. The notebook checks each input by SHA-256.
 
 ## Figures and primary fits
 
@@ -56,9 +56,13 @@ Download and extract the [candidate images and checkpoints](https://github.com/y
 python -m checks.orientation.encode cell-screening-images --out reproduced/reflected-features
 python -m checks.orientation.screen cell-screening-inputs.zip reproduced/reflected-features --out reproduced/orientation --jobs 4
 python -m checks.orientation.screen cell-screening-inputs.zip reproduced/reflected-features --out reproduced/orientation-additional --additional-draws --jobs 4
+python -m checks.orientation.encodings cell-screening-inputs.zip reproduced/reflected-features --out reproduced/encodings --jobs 4
+python -m checks.orientation.refit_controls cell-screening-inputs.zip reproduced/reflected-features --out reproduced/conventional --jobs 4
 ```
 
-To rebuild the equally augmented comparisons from archived per-fit counts, download [orientation-controls.zip](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v12/orientation-controls.zip) and run:
+The [range-by-scale comparison](data/orientation/encoding_yields.csv) keeps the cells, four orientations and squared loss fixed. Its [eight paired comparisons](data/orientation/encoding_contrasts.csv) use one simultaneous interval family across all three field budgets. The [encoding archive](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v13/encoding-controls.zip) contains the individual list counts and paired spatial resamples.
+
+To rebuild the equally augmented comparisons from archived per-fit counts, download [orientation-controls.zip](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v13/orientation-controls.zip) and run:
 
 ```sh
 python -m checks.orientation.controls orientation-controls.zip --out reproduced/orientation-controls
@@ -78,5 +82,6 @@ python verify_network.py --out reproduced
 | `cell-screening-inputs.zip` | `e1fae9777c8ddeb92ce5153ef5d0207f8b99ec767b74eb123ceba350726e97c5` |
 | `cell-screening-images.zip` | `c4b1b90868d15f25d30d3dc2eed61a79f1b84c3395c7ec0e01881043cf6a9104` |
 | `orientation-controls.zip` | `7f2adc5264f5b92bca0e9f54b1d20c99e6c8c73c8996896d6f620f335b3df8c7` |
+| `encoding-controls.zip` | `d7cd33a6931112ae705918c3ce1d378b7e5d9a1fdadd23c2866f79f6ebdf90b7` |
 
 [Original BSCCM dataset](https://doi.org/10.5061/dryad.sxksn038s) · [Reference image model and license](vendor/README.md)

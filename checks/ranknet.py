@@ -68,14 +68,14 @@ class PairLogistic:
         tie_left = []
         tie_right = []
         self.large_ties = []
-        for k in np.flatnonzero(sizes > 1):
-            ids = order[lower[k] : lower[k] + sizes[k]]
-            if len(ids) > 32:
-                self.large_ties.append(ids)
+        for size in np.unique(sizes[sizes > 1]):
+            offsets = lower[sizes == size]
+            if size > 32:
+                self.large_ties.extend(order[k : k + size] for k in offsets)
             else:
-                i, j = np.triu_indices(len(ids), 1)
-                tie_left.append(ids[i])
-                tie_right.append(ids[j])
+                i, j = np.triu_indices(size, 1)
+                tie_left.append(order[offsets[:, None] + i].ravel())
+                tie_right.append(order[offsets[:, None] + j].ravel())
         self.tie_left = np.concatenate(tie_left) if tie_left else np.empty(0, dtype=int)
         self.tie_right = (
             np.concatenate(tie_right) if tie_right else np.empty(0, dtype=int)

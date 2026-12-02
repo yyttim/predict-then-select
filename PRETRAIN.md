@@ -61,7 +61,7 @@ We varied the number of fields with measured cocktail fluorescence while keeping
 | A | 441 / 1,764 | 1,970 / 7,727 | 66 | 4,026 |
 | B | 1,172 / 4,688 | 5,125 / 20,178 | 68 | 10,744 |
 
-To reproduce the [quarter-field objective comparison](data/objective_families/quarter_pretraining.csv) with the original weights, download [quarter-encoders.zip](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v12/quarter-encoders.zip) and the [candidate images](https://github.com/yyttim/predict-then-select/releases/download/cell-screening-final-2026/cell-screening-images.zip). The encoder ZIP includes both source checkpoints, both fitted maps and the source cell and field selections. Its SHA-256 is `7251998170d83009185d2a908030b6f88719b40a2a94eb779ef153bf5cecea3a`.
+To reproduce the [quarter-field objective comparison](data/objective_families/quarter_pretraining.csv) with the original weights, download [quarter-encoders.zip](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v13/quarter-encoders.zip) and the [candidate images](https://github.com/yyttim/predict-then-select/releases/download/cell-screening-final-2026/cell-screening-images.zip). The encoder ZIP includes both source checkpoints, both fitted maps and the source cell and field selections. Its SHA-256 is `7251998170d83009185d2a908030b6f88719b40a2a94eb779ef153bf5cecea3a`.
 
 ```sh
 python -m zipfile -e quarter-encoders.zip quarter-encoders
