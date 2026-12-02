@@ -10,7 +10,6 @@ class TwoStratumTest(unittest.TestCase):
         self.assertGreater(exact_check(), 0.5)
 
     def test_grade_association_at_fixed_gate_rates(self):
-        # Values supplied solely to test the implementation, not its reported effect.
         source = np.exp(np.linspace(-2, 2, 200))
         params = distribution(source, 0.2)
         probabilities, gate_rates = [], []

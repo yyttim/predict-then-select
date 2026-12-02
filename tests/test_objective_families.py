@@ -87,7 +87,6 @@ def test_conventional_gain_excludes_the_graded_and_restricted_pair_targets(tmp_p
     rng = np.random.default_rng(31)
     shared = rng.normal(size=(31, 2, 5, 2, 1))
     panel = np.repeat(shared, len(METHODS), axis=-1)
-    # The raw and graded slopes change by different amounts under extra features.
     for j in range(len(FIELD_BUDGETS)):
         panel[:, :, j, 1, METHODS.index("raw")] += 3 * (j + 1)
         panel[:, :, j, 1, METHODS.index("Z20")] += 12 * (j + 1)

@@ -100,7 +100,6 @@ def evaluate(task):
 
 def run(inputs, original, output, jobs, wide):
     output.mkdir(exist_ok=True, parents=True)
-    # Original comparator heads must have passed the existing source-side lock.
     assert json.loads((original / "design.json").read_text()) == PROTOCOL
     lock = json.loads((original / "head_lock.json").read_text())
     assert lock["design"] == digest(original / "design.json")

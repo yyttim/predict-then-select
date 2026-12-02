@@ -47,9 +47,7 @@ def zero_certificate(x, high, k):
         order[:size] for size in np.unique(np.minimum([1536, 4096], len(negative)))
     ]
     if len(negative) > 4096:
-        # Extra nearby negatives can certify a tail-group mean without solving
-        # over the entire slide. Every returned mixture is checked on the
-        # original coordinates and obeys the same cap as the full design.
+        # Look for a certificate in a subset, then check it in the original coordinates.
         centered = negative - negative.mean(axis=0)
         cov = centered.T @ centered / len(centered)
         cov.flat[:: len(cov) + 1] += 1e-4
@@ -67,8 +65,7 @@ def zero_certificate(x, high, k):
                 category=OptimizeWarning,
             )
             options = {"primal_feasibility_tolerance": 1e-9, "threads": 1}
-            # HiGHS may already have a process-wide scheduler with another
-            # thread count. In that case inherit it on the second attempt.
+            # On retry, use the thread count of the existing HiGHS scheduler.
             for _ in range(2):
                 result = linprog(
                     np.zeros(size),

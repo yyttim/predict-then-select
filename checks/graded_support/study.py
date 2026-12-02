@@ -200,7 +200,7 @@ def fit_one(task):
 
 
 def scores_to_counts(scores, ids, gold, block, draws):
-    # Try a proven-sufficient prefix before re-ranking an entire marker.
+    # Expand the ranked prefix until every resampled list is filled.
     width = min(512, len(ids))
     while True:
         selected = np.argpartition(scores, -width, axis=0)[-width:, :].T

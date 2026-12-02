@@ -303,7 +303,6 @@ def write_results(scores, replacements, markers, out):
             "raw_hits",
         ],
     ).to_csv(out / "marker_curve.csv", index=False)
-    # Widen the training gate at fixed encoding on the same resampled lists.
     broad, hit_fraction = CUTOFFS.index(20), CUTOFFS.index(10)
     binary_change = binary[:, :, broad] - binary[:, :, hit_fraction]
     graded_change = intensity[:, :, broad] - intensity[:, :, hit_fraction]

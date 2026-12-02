@@ -203,7 +203,7 @@ def experiment(archive, destination):
         ],
     ).to_csv(destination / "crossings.csv", index=False)
     simulation = []
-    # Use independently sampled training pairs and test pools, never a draw from the FFT-predicted choice probabilities.
+    # Sample training pairs and test pools independently for the simulation.
     for b, j, m, q, n, params, g, pb, seq in cases:
         rng = np.random.default_rng([SEED, b, j, int(100 * q), n])
         count = rng.binomial(n, g[:, None], size=(2, REPEATS))

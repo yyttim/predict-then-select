@@ -192,7 +192,7 @@ def evaluate(raw, prepared, out):
         lists, columns=["sample", "marker", "draw", "choice", *OPTIONS, "policy"]
     )
     frame.to_csv(out / "choice_lists.csv", index=False)
-    # Reproduce all 480 existing raw and Z20 lists, without using them to fit or select.
+    # Check the completed fits against the archived lists.
     archived = pd.read_csv(prepared / "lists.csv").query("budget == 400")
     key = ["sample", "marker", "draw"]
     orig = archived.pivot(index=key, columns="method", values="hits").sort_index()

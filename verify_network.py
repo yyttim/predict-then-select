@@ -99,7 +99,6 @@ def recount(path, *, out=None):
                         all_hits.append(
                             (b, str(marker), int(seed), method, int(hits[0, i, h]))
                         )
-            # Sum discrete hits across draws and markers before dividing.
             marker_counts = np.stack(by_marker)
             averages[b] = marker_counts.sum(axis=0) / (len(masks) * len(markers))
             marker_means = marker_counts / len(masks)
