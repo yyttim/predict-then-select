@@ -2,17 +2,17 @@
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v16.5/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
+[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v16.6/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
 
 Which differences in fluorescence should an image model learn when only its top *k* cells can advance to a follow-up assay? We train on one BSCCMNIST preparation and use transmitted-light images to select 96 cells from each of eight marker slides in a second preparation. A hit is a cell in the brightest tenth of its slide by measured fluorescence. Precision@96 is the fraction of selected cells that are hits, averaged equally across the eight markers.
 
-We first compare training objectives at six feature counts using all eligible training fields. To isolate which fluorescence readings help, we then compare binary and continuous labels at the same cutoff using 64 labeled fields per marker, 128 features and ridge regression. Both targets use every acquired cell.
+Our readout, **upper-tail regression**, fits the log fluorescence excess above the cutoff for the brightest 20% of training cells. Cells below the cutoff receive zero. We first compare objectives at six feature counts using all eligible fields, then isolate what the individual readings contribute on the same 64 labeled fields per marker and 128 features.
 
-1. **What accounts for a ranking advantage?** With eight features, ListNet on four fluorescence grades led raw-intensity MSE by 12.24 percentage points. Fitting the same grades by MSE recovered 9.64 points. Switching to the listwise loss added 2.60 points. At 96 features ListNet and raw-intensity MSE differed by only 0.13 points. [Matched labels and losses](data/feature_crossover/encoding_and_loss.csv) · [Full-order and upper-tail rankers](data/feature_crossover/rank_losses.csv)
+1. **What accounts for a ranking advantage?** Upper-tail regression reached 40.10% Precision@96 at eight features and 59.24% at 128, compared with 30.73% and 57.42% for raw-intensity MSE. At eight features, replacing raw fluorescence with four grades under MSE accounted for 9.64 points of ListNet’s 12.24-point lead. Changing the loss on those same grades added 2.60 points. [Upper-tail results](data/feature_crossover/upper_tail.csv) · [Matched labels and losses](data/feature_crossover/encoding_and_loss.csv) · [Other ranking objectives](data/feature_crossover/rank_losses.csv)
 2. **Where does the individual reading help?** At 64 fields and 128 features, keeping the log excess above the cutoff improved Precision@96 by 5.72 points over binary membership at the brightest 20% gate and reduced it by 4.87 points at the brightest 1% gate. Restoring each reading to its own cell after shuffling inside the gate gained 10.34 points at 20%. At 1% the change was −0.77 points (95% interval −2.90 to 1.36). [Matched gates](data/cutoff_curve.csv) · [Pairing experiment](data/grade_permutation.csv)
 3. **How much detail helps?** Binary membership in the brightest 20% yielded 42.00 hits per 96. Adding a second cutoff at the brightest 10% gave 45.51. Keeping the continuous log excess gave 47.49, compared with 45.70 for top-decile membership alone and 45.39 for raw fluorescence. The gain over raw regression was 2.10 hits (95% interval 0.97 to 3.23). [Two-cutoff comparison](data/graded_support/contrasts.csv) · [Paired baselines](data/baselines.csv)
 
-![Mean Precision@96 across six feature counts: training labels and loss on the left, full and upper-tail training order on the right, with raw-intensity MSE in both panels](figures/paper/screening-gap.png)
+![Mean Precision@96 for upper-tail regression (Ours), raw-intensity MSE, four-grade MSE, ListNet and RankNet across six feature counts](figures/paper/screening-gap.png)
 
 ## Reproduce
 

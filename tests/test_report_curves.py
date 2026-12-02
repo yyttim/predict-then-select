@@ -33,38 +33,26 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
     factor = 100 / 96
     try:
         plot.screening_gap(tables, tmp_path)
-        labels, rank_axis = rendered["screening-gap"].axes
-        assert labels.get_shared_y_axes().joined(labels, rank_axis)
-        assert labels.get_shared_x_axes().joined(labels, rank_axis)
-        assert labels.get_ylim() == rank_axis.get_ylim() == (20., 60.)
-        assert labels.get_title(loc="left") == "Labels and loss"
-        assert rank_axis.get_title(loc="left") == "Training order"
-        # Ranker names repeat in the two legend groups; the line style identifies the training range.
-        lines = {(line.get_label(), line.get_linestyle()): line for line in rank_axis.lines}
-        rankers = pd.read_csv(tables / "feature_crossover/rank_losses.csv")
-        for suffix, style in (("", "--"), ("20", "-")):
-            for name in ("RankNet", "RankSVM", "ListMLE"):
-                arm = rankers[rankers.ranker == name + suffix].sort_values("components")
-                line = lines[name, style]
-                np.testing.assert_allclose(line.get_xdata(), np.log2(arm.components))
-                np.testing.assert_allclose(line.get_ydata(), factor * arm.ranker_hits)
-        right_raw = lines["Raw-intensity MSE", "-"]
-        lines = {(line.get_label(), line.get_linestyle()): line for line in labels.lines}
-        listnet = rankers[rankers.ranker == "ListNet"].sort_values("components")
-        np.testing.assert_allclose(lines["Four-grade ListNet", "-"].get_ydata(), factor * listnet.ranker_hits)
-        effects = pd.read_csv(tables / "feature_crossover/encoding_and_loss.csv")
-        grades = effects[effects.contrast == "ordinal_ridge_minus_raw"].sort_values("components")
-        levels = pd.read_csv(tables / "feature_crossover/yields.csv").pivot(
-            index="components", columns="method", values="hits"
-        )
-        raw_line = lines["Raw-intensity MSE", "-"]
-        np.testing.assert_allclose(raw_line.get_xdata(), np.log2(levels.index))
-        np.testing.assert_allclose(raw_line.get_ydata(), factor * levels.raw)
-        np.testing.assert_allclose(lines["Logistic classifier", ":"].get_ydata(), factor * levels.classify10)
-        np.testing.assert_allclose(lines["Four-grade MSE", "-"].get_ydata() - raw_line.get_ydata(), factor * grades.hits)
-        np.testing.assert_array_equal(raw_line.get_xdata(), right_raw.get_xdata())
-        np.testing.assert_array_equal(raw_line.get_ydata(), right_raw.get_ydata())
-        assert len(labels.lines) == 4 and len(rank_axis.lines) == 7
+        (axis,) = rendered["screening-gap"].axes
+        directory = tables / "feature_crossover"
+        levels = pd.read_csv(directory / "yields.csv").pivot(index="components", columns="method", values="hits")
+        grades = pd.read_csv(directory / "encoding_and_loss.csv").query("contrast == 'ordinal_ridge_minus_raw'").set_index("components")
+        upper = pd.read_csv(directory / "upper_tail.csv").set_index("components").hits
+        expected = pd.DataFrame({"Ours": upper, "Raw MSE": levels.raw, "Four-grade MSE": levels.raw + grades.hits,
+                                 "ListNet": levels.ListNet, "RankNet": levels.RankNet}) * factor
+        curves = {line.get_label(): line for line in axis.lines}
+        assert set(curves) == set(expected.columns) and len(curves) == 5
+        x = np.log2(expected.index)
+        for name, line in curves.items():
+            np.testing.assert_allclose(line.get_xdata(), x)
+            np.testing.assert_allclose(line.get_ydata(), expected[name])
+        assert curves["Ours"].get_linewidth() > max(line.get_linewidth() for name, line in curves.items() if name != "Ours")
+        assert axis.get_ylim() == (20, 62)
+        np.testing.assert_array_equal(axis.get_yticks(), [20, 30, 40, 50, 60])
+        assert [t.get_text() for t in axis.get_legend().get_texts()] == [
+            "Ours", "Raw MSE", "Four-grade MSE", "ListNet", "RankNet"
+        ]
+        assert not axis.texts and not axis.child_axes
 
         plot.cutoff_sweep(tables / "grade_cutoff/curves.csv", tmp_path)
         axis, feature_axis = rendered["graded-cutoff-sweep"].axes
@@ -78,6 +66,12 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
         ):
             line = next(line for line in axis.lines if line.get_label() == label)
             np.testing.assert_allclose(line.get_ydata(), factor * arm[column])
+
+        marked = axis.lines[-1]
+        chosen = arm.loc[arm.upper_percent == 20, "graded_hits"].item()
+        np.testing.assert_allclose(marked.get_xdata(), [20])
+        np.testing.assert_allclose(marked.get_ydata(), [factor * chosen])
+        assert [t.get_text() for t in axis.texts] == ["Ours"]
 
         width_effects = pd.read_csv(tables / "feature_crossover/gate_by_features.csv")
         for bars, gate in zip(feature_axis.containers, (20, 1), strict=True):

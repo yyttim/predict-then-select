@@ -7,7 +7,6 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.lines import Line2D
 import numpy as np
 import pandas as pd
 
@@ -46,67 +45,56 @@ def legend(fig, handles, labels):
     )
 
 
-def screening_gap(tables, dest):
-    """Plot absolute shortlist precision for all readouts on the same cells at each width."""
-    directory = tables / "feature_crossover"
-    rankers = pd.read_csv(directory / "rank_losses.csv")
-    hits = rankers.pivot(index="components", columns="ranker", values="ranker_hits")
-
-    levels = pd.read_csv(directory / "yields.csv").pivot(
-        index="components", columns="method", values="hits"
-    )
-    effects = pd.read_csv(directory / "encoding_and_loss.csv")
-    grade_effect = effects[effects.contrast == "ordinal_ridge_minus_raw"].set_index("components")
-    hits["Raw-intensity MSE"] = levels.raw
-    hits["Four-grade MSE"] = levels.raw + grade_effect.hits
-    hits["Logistic classifier"] = levels.classify10
-    precision = hits * PERCENT_PER_HIT
-
+def ranking_precision_figure(precision, dpi=100):
+    """Compare absolute screening precision at six measured feature counts."""
+    fig, ax = plt.subplots(figsize=(5.5, 3.75), dpi=dpi)
+    fig.subplots_adjust(left=0.105, right=0.978, bottom=0.138, top=0.924)
     x = np.log2(precision.index.to_numpy())
-    fig, (labels, ranks) = plt.subplots(1, 2, sharex=True, sharey=True, figsize=(WIDTH, 3.05))
-    fig.subplots_adjust(left=0.105, right=0.975, top=0.77, bottom=0.16, wspace=0.19)
+    # Draw the proposed readout last so it stays visible near the four-grade fit.
+    styles = [
+        ("RankNet", "#A55C3C", "^", (0, (2.6, 1.4)), 1.2, 3.4, "white"),
+        ("ListNet", "#536B95", "D", "-.", 1.2, 3.1, "white"),
+        ("Four-grade MSE", "#94762A", "o", "--", 1.2, 3.6, "white"),
+        ("Raw MSE", "#303B3D", "s", "-", 1.35, 2.9, "#303B3D"),
+        ("Ours", "#00736F", "o", "-", 2.05, 3.9, "#00736F"),
+    ]
+    handles = {}
+    for name, color, marker, style, weight, size, fill in styles:
+        line, = ax.plot(x, precision[name], color=color, marker=marker, linestyle=style,
+                        linewidth=weight, markersize=size, markerfacecolor=fill,
+                        markeredgewidth=0.9, label=name)
+        handles[name] = line
+    ax.set_xlim(x[0] - 0.13, x[-1] + 0.12)
+    ax.set_ylim(20, 62)
+    ax.set_xticks(x, labels=precision.index)
+    ax.set_yticks([20, 30, 40, 50, 60])
+    ax.set_xlabel("Image components (log scale)", fontsize=8.5)
+    ax.set_ylabel("Mean Precision@96 (%)", fontsize=8.5)
+    ax.tick_params(labelsize=7.6, length=2.6, pad=2.7)
+    ax.grid(axis="y", color="#E2E6E7", linewidth=0.6)
+    ax.set_axisbelow(True)
+    ax.spines[["top", "right"]].set_visible(False)
+    for spine in ("left", "bottom"):
+        ax.spines[spine].set_color("#939EA0")
+        ax.spines[spine].set_linewidth(0.65)
 
-    for name, label, color, marker, style in [
-        ("Raw-intensity MSE", "Raw-intensity MSE", "#20272B", "o", "-"),
-        ("Four-grade MSE", "Four-grade MSE", "#8D7723", "P", "-"),
-        ("ListNet", "Four-grade ListNet", TEAL, "o", "-"),
-        ("Logistic classifier", "Logistic classifier", "#727B7F", "x", ":"),
-    ]:
-        for axis in ((labels, ranks) if name == "Raw-intensity MSE" else (labels,)):
-            axis.plot(x, precision[name], label=label, color=color, marker=marker, linestyle=style,
-                      markersize=3.1, lw=1.65 if name == "Raw-intensity MSE" else 1.2)
+    order = ("Ours", "Raw MSE", "Four-grade MSE", "ListNet", "RankNet")
+    key = ax.legend([handles[name] for name in order], order, loc="lower center", ncol=5,
+                    bbox_to_anchor=(0.5, 1.01), frameon=False, borderaxespad=0.12,
+                    fontsize=7.7, handlelength=1.65, handletextpad=0.4, columnspacing=0.9)
+    key.get_texts()[0].set_fontweight("bold")
+    key.get_texts()[0].set_color(handles["Ours"].get_color())
+    return fig, ax
 
-    families = [("RankNet", RUST, "^", 4.7), ("RankSVM", "#526995", "s", 2.8), ("ListMLE", "#765c86", "D", 3.5)]
-    for suffix, style in [("", "--"), ("20", "-")]:
-        for name, color, marker, size in families:
-            ranks.plot(x, precision[name + suffix], label=name, color=color, linestyle=style,
-                       marker=marker, markersize=size, lw=1.12, markerfacecolor=color if suffix else "none")
 
-    for axis, title in [(labels, "Labels and loss"), (ranks, "Training order")]:
-        axis.set_title(title, loc="left", y=1.29, pad=0)
-        axis.set_xlim(x[0] - 0.11, x[-1] + 0.13)
-        axis.set_ylim(20, 60)
-        axis.set_yticks([20, 30, 40, 50, 60])
-        axis.set_xticks(x, labels=precision.index)
-        axis.tick_params(axis="x", labelsize=7.1, pad=2)
-        guide(axis, "y")
-    labels.set_ylabel("Mean Precision@96 (%)")
-    fig.supxlabel("Image components (log scale)", y=0.014, fontsize=8)
-
-    labels.legend(loc="lower left", bbox_to_anchor=(-0.01, 1.04), ncol=2, frameon=False,
-                  fontsize=6.9, borderaxespad=0, handlelength=1.5, handletextpad=0.38, columnspacing=0.65)
-    family_keys = [Line2D([], [], ls="none", color=color, marker=marker, markersize=size, label=name)
-                   for name, color, marker, size in families]
-    family_key = ranks.legend(handles=family_keys, loc="lower left", bbox_to_anchor=(-0.01,1.13),
-                              ncol=3, frameon=False, fontsize=6.9, borderaxespad=0,
-                              handlelength=0.8, handletextpad=0.35, columnspacing=0.65)
-    ranks.add_artist(family_key)
-    order_keys = [Line2D([], [], color=GREY, ls=style, marker="o", markersize=3.0, lw=1,
-                         markerfacecolor=fill, label=name)
-                  for name, style, fill in [("Full order", "--", "none"), ("Upper-tail order", "-", GREY)]]
-    ranks.legend(handles=order_keys, loc="lower left", bbox_to_anchor=(-0.01,1.04),
-                 ncol=2, frameon=False, fontsize=6.9, borderaxespad=0,
-                 handlelength=1.6, handletextpad=0.4, columnspacing=0.95)
+def screening_gap(tables, dest):
+    directory = tables / "feature_crossover"
+    hits = pd.read_csv(directory / "yields.csv").pivot(index="components", columns="method", values="hits")
+    grades = pd.read_csv(directory / "encoding_and_loss.csv").query("contrast == 'ordinal_ridge_minus_raw'").set_index("components")
+    ours = pd.read_csv(directory / "upper_tail.csv").set_index("components")["hits"]
+    precision = pd.DataFrame({"Ours": ours, "Raw MSE": hits["raw"], "Four-grade MSE": hits["raw"] + grades["hits"],
+                              "ListNet": hits["ListNet"], "RankNet": hits["RankNet"]}) * PERCENT_PER_HIT
+    fig, _ = ranking_precision_figure(precision)
     save(fig, dest, "screening-gap")
 
 
@@ -127,10 +115,15 @@ def cutoff_sweep(table, dest):
                label="Binary-target MSE")
     gates.axhline(sweep.raw_hits.iloc[0] * PERCENT_PER_HIT, color=GREY,
                   linestyle="--", lw=0.9, label="Raw-intensity MSE")
+    selected = sweep.loc[sweep.upper_percent == 20, "graded_hits"].item() * PERCENT_PER_HIT
+    gates.plot(20, selected, "o", ms=6.7, mfc="none", mec=TEAL, mew=0.95, zorder=4)
+    gates.annotate("Ours", (20, selected), xytext=(13, 6.8), textcoords="offset points",
+                   fontsize=6.9, fontweight="semibold", color=TEAL, ha="left", va="bottom",
+                   arrowprops={"arrowstyle": "-", "color": TEAL, "lw": 0.65, "shrinkB": 3.5})
     gates.set_xscale("log")
     gates.set_xticks([1, 5, 20, 100], labels=["1", "5", "20", "100"])
     gates.minorticks_off()
-    gates.set_ylim(6, 53)
+    gates.set_ylim(6, 55)
     gates.set_yticks([10, 20, 30, 40, 50])
     gates.set_xlabel("Upper fraction of training cells (%)")
     gates.set_ylabel("Precision@96 (%)")

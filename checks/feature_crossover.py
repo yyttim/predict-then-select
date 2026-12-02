@@ -21,7 +21,7 @@ from reproduce import (
 )
 
 COMPONENTS = (8, 16, 32, 64, 96, 128)
-METHODS = ("raw", "classify10", "RankNet", "RankSVM", "ListNet", "ordinal_ridge")
+METHODS = ("raw", "classify10", "RankNet", "RankSVM", "ListNet", "ordinal_ridge", "Z20")
 
 
 def screen_marker(task):
@@ -39,12 +39,12 @@ def screen_marker(task):
     with threadpool_limits(1):
         for size in COMPONENTS:
             x = source_x[keep, :size]
-            raw, classifier, _ = pointwise_slopes(x, y, folds)
+            raw, classifier, upper_tail = pointwise_slopes(x, y, folds)
             ranknet, _ = fit_ranknet(x, y, folds)
             ranksvm, _ = fit_ranksvm(x, y, folds)
             ordinal, listnet = listwise_slopes(x, y, folds).T
             slopes = np.column_stack(
-                (raw, classifier, ranknet, ranksvm, listnet, ordinal)
+                (raw, classifier, ranknet, ranksvm, listnet, ordinal, upper_tail)
             )
             predictions = held_x[:, :size] @ slopes
             orders = np.stack(
@@ -106,6 +106,8 @@ def summarize(fits, out):
         for k, m in enumerate(METHODS[:5])
     ]
     write("yields", rows, "source components method hits")
+    upper_tail = hits[0, :, METHODS.index("Z20")]
+    write("upper_tail", zip(COMPONENTS, upper_tail), "components hits")
     raw, rank, ordinal = (
         hits[:, :, METHODS.index(m)] for m in ("raw", "ListNet", "ordinal_ridge")
     )
