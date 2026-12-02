@@ -53,6 +53,7 @@ def ranking_precision_figure(precision, dpi=100):
     # Draw the proposed readout last so it stays visible near the four-grade fit.
     styles = [
         ("RankNet", "#A55C3C", "^", (0, (2.6, 1.4)), 1.2, 3.4, "white"),
+        ("Logistic", "#747D82", "x", ":", 1.15, 3.8, "#747D82"),
         ("ListNet", "#536B95", "D", "-.", 1.2, 3.1, "white"),
         ("Four-grade MSE", "#94762A", "o", "--", 1.2, 3.6, "white"),
         ("Raw MSE", "#303B3D", "s", "-", 1.35, 2.9, "#303B3D"),
@@ -78,10 +79,10 @@ def ranking_precision_figure(precision, dpi=100):
         ax.spines[spine].set_color("#939EA0")
         ax.spines[spine].set_linewidth(0.65)
 
-    order = ("Ours", "Raw MSE", "Four-grade MSE", "ListNet", "RankNet")
-    key = ax.legend([handles[name] for name in order], order, loc="lower center", ncol=5,
+    order = ("Ours", "Raw MSE", "Four-grade MSE", "ListNet", "RankNet", "Logistic")
+    key = ax.legend([handles[name] for name in order], order, loc="lower center", ncol=6,
                     bbox_to_anchor=(0.5, 1.01), frameon=False, borderaxespad=0.12,
-                    fontsize=7.7, handlelength=1.65, handletextpad=0.4, columnspacing=0.9)
+                    fontsize=7.55, handlelength=1.55, handletextpad=0.38, columnspacing=0.78)
     key.get_texts()[0].set_fontweight("bold")
     key.get_texts()[0].set_color(handles["Ours"].get_color())
     return fig, ax
@@ -93,7 +94,7 @@ def screening_gap(tables, dest):
     grades = pd.read_csv(directory / "encoding_and_loss.csv").query("contrast == 'ordinal_ridge_minus_raw'").set_index("components")
     ours = pd.read_csv(directory / "upper_tail.csv").set_index("components")["hits"]
     precision = pd.DataFrame({"Ours": ours, "Raw MSE": hits["raw"], "Four-grade MSE": hits["raw"] + grades["hits"],
-                              "ListNet": hits["ListNet"], "RankNet": hits["RankNet"]}) * PERCENT_PER_HIT
+                              "ListNet": hits["ListNet"], "RankNet": hits["RankNet"], "Logistic": hits["classify10"]}) * PERCENT_PER_HIT
     fig, _ = ranking_precision_figure(precision)
     save(fig, dest, "screening-gap")
 

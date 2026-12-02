@@ -2,11 +2,11 @@
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v16.6/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
+[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v16.7/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
 
 Which differences in fluorescence should an image model learn when only its top *k* cells can advance to a follow-up assay? We train on one BSCCMNIST preparation and use transmitted-light images to select 96 cells from each of eight marker slides in a second preparation. A hit is a cell in the brightest tenth of its slide by measured fluorescence. Precision@96 is the fraction of selected cells that are hits, averaged equally across the eight markers.
 
-Our readout, **upper-tail regression**, fits the log fluorescence excess above the cutoff for the brightest 20% of training cells. Cells below the cutoff receive zero. We first compare objectives at six feature counts using all eligible fields, then isolate what the individual readings contribute on the same 64 labeled fields per marker and 128 features.
+Our readout, **upper-tail regression**, fits the log fluorescence excess above the cutoff for the brightest 20% of training cells. Cells below the cutoff receive zero. We first compare objectives at six feature counts using all eligible fields, including a logistic classifier trained on top-decile membership. We then isolate what the individual readings contribute on the same 64 labeled fields per marker and 128 features.
 
 1. **What accounts for a ranking advantage?** Upper-tail regression reached 40.10% Precision@96 at eight features and 59.24% at 128, compared with 30.73% and 57.42% for raw-intensity MSE. At eight features, replacing raw fluorescence with four grades under MSE accounted for 9.64 points of ListNet’s 12.24-point lead. Changing the loss on those same grades added 2.60 points. [Upper-tail results](data/feature_crossover/upper_tail.csv) · [Matched labels and losses](data/feature_crossover/encoding_and_loss.csv) · [Other ranking objectives](data/feature_crossover/rank_losses.csv)
 2. **Where does the individual reading help?** At 64 fields and 128 features, keeping the log excess above the cutoff improved Precision@96 by 5.72 points over binary membership at the brightest 20% gate and reduced it by 4.87 points at the brightest 1% gate. Restoring each reading to its own cell after shuffling inside the gate gained 10.34 points at 20%. At 1% the change was −0.77 points (95% interval −2.90 to 1.36). [Matched gates](data/cutoff_curve.csv) · [Pairing experiment](data/grade_permutation.csv)

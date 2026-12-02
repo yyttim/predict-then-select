@@ -39,9 +39,9 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
         grades = pd.read_csv(directory / "encoding_and_loss.csv").query("contrast == 'ordinal_ridge_minus_raw'").set_index("components")
         upper = pd.read_csv(directory / "upper_tail.csv").set_index("components").hits
         expected = pd.DataFrame({"Ours": upper, "Raw MSE": levels.raw, "Four-grade MSE": levels.raw + grades.hits,
-                                 "ListNet": levels.ListNet, "RankNet": levels.RankNet}) * factor
+                                 "ListNet": levels.ListNet, "RankNet": levels.RankNet, "Logistic": levels.classify10}) * factor
         curves = {line.get_label(): line for line in axis.lines}
-        assert set(curves) == set(expected.columns) and len(curves) == 5
+        assert set(curves) == set(expected.columns) and len(curves) == 6
         x = np.log2(expected.index)
         for name, line in curves.items():
             np.testing.assert_allclose(line.get_xdata(), x)
@@ -50,7 +50,7 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
         assert axis.get_ylim() == (20, 62)
         np.testing.assert_array_equal(axis.get_yticks(), [20, 30, 40, 50, 60])
         assert [t.get_text() for t in axis.get_legend().get_texts()] == [
-            "Ours", "Raw MSE", "Four-grade MSE", "ListNet", "RankNet"
+            "Ours", "Raw MSE", "Four-grade MSE", "ListNet", "RankNet", "Logistic"
         ]
         assert not axis.texts and not axis.child_axes
 
