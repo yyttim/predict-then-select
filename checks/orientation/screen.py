@@ -55,8 +55,15 @@ def regression_targets(y, reference):
 
 def fit(views, mean, rows, y, folds, encode=regression_targets):
     """Choose both ridge penalties by validation MSE on cell-level predictions."""
+    weights, _ = fit_with_penalties(views, mean, rows, y, folds, encode)
+    return weights
+
+
+def fit_with_penalties(views, mean, rows, y, folds, encode=regression_targets):
+    """Return the fitted slopes and their source-selected penalties."""
     full_labels = encode(y, y)
     errors = np.zeros((2, len(PENALTIES), full_labels.shape[1]))
+    selected = []
     for f in [*np.unique(folds), None]:
         train = np.ones(len(y), bool) if f is None else folds != f
         take = rows[train]
@@ -79,6 +86,7 @@ def fit(views, mean, rows, y, folds, encode=regression_targets):
             cov = vec.T @ (design.T @ (response - center_y) / len(take))
             if f is None:
                 penalty = PENALTIES[errors[k].argmin(0)]
+                selected.append(penalty)
                 weights.append(vec @ (cov / (np.maximum(0, eigen[:, None]) + penalty)))
             else:
                 val = (x[rows[~train]] - center) @ vec
@@ -88,4 +96,4 @@ def fit(views, mean, rows, y, folds, encode=regression_targets):
                         + center_y
                     )
                     errors[k, j] += np.square(pred - labels[~train]).sum(0)
-    return weights
+    return weights, selected

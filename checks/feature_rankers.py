@@ -1,4 +1,4 @@
-"""Compare rankings from full-order and upper-fifth training across image feature counts."""
+"""Compare rankings from full-order and upper-tail training across image feature counts."""
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor

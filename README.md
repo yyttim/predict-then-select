@@ -2,21 +2,15 @@
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v16.0/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
+[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v16.1/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
 
-Image-based selection can reserve unstained cells for a later assay. We train on one BSCCMNIST preparation and rank cells from eight marker slides in a second preparation using transmitted light. Each model selects its top *k* cells per slide. A cell is relevant if its measured fluorescence is in the slide’s brightest tenth. **Precision@k** is the fraction of the selected cells that are relevant. We use *k* = 96, corresponding to 96 follow-up places, and average precision equally across markers. Repeated draws vary the labeled training fields and reuse the same eight screening slides.
+Image-based selection can reserve unstained cells for a later assay. We train on one BSCCMNIST preparation and rank cells from eight marker slides in a second using transmitted light. Each slide contributes 96 nominees. Precision@96 is the fraction in the slide’s brightest tenth by fluorescence, averaged equally across markers.
 
-Across five labeling budgets and two feature counts, raw-intensity mean squared error (MSE) always gave higher whole-slide Spearman correlation, while upper-fifth log-excess MSE found more high-expressing cells on average in the top 96. At 16 labeled fields and eight features, Spearman’s ρ was 0.298 vs. 0.253 and Precision@96 was 31.75% vs. 39.39%. [All ten comparisons](data/objective_families/microscopy_global.csv)
+Across five labeling budgets and two feature counts, mean squared error (MSE) on raw fluorescence gave higher whole-slide Spearman correlation, while upper-tail log-excess MSE selected more high-expressing cells on average in all ten comparisons. The upper-tail target keeps the log fluorescence excess among the brightest 20% of training cells and assigns zero below the cutoff. [Whole-slide and shortlist results](data/objective_families/microscopy_global.csv)
 
-1. **Loss or label?** At each feature count we compared raw-intensity MSE, MSE on four fluorescence grades, and ListNet on the same four grades. At full labeling and eight features, changing the labels under MSE recovered 9.64 percentage points of ListNet’s 12.24-point lead. At 96 features, ListNet and raw-intensity MSE each selected 302 cells the other missed across the eight slides, with 146 and 147 hits respectively. [Matched grades](data/feature_crossover/encoding_and_loss.csv) · [Shortlist exchanges](data/feature_crossover/shortlist_exchanges.csv)
-2. **Which readings matter?** At 64 labeled fields, keeping the log fluorescence excess above the upper-fifth cutoff improved Precision@96 over binary membership at all six feature counts (+3.47 to +5.72 points). Keeping the excess only above the top 1% cutoff hurt at every width (−5.10 to −2.60 points). At 128 features, restoring each reading to its own cell after shuffling changed precision by +10.34 points at the upper fifth and −0.77 points at the top 1%. [Gate effects across feature counts](data/feature_crossover/gate_by_features.csv) · [Cutoff sweep](data/grade_cutoff/curves.csv) · [Pairing test](data/grade_permutation.csv)
-3. **Range or scale?** At 16 fields and 128 features with four orientations per cell, upper-fifth log excess had the highest mean Precision@96 of the original nine fits (43.80%). Raw excess reached 43.66%. Full-range raw MSE reached 41.48%, about two fewer high-expressing cells per 96. With all eligible fields, log excess reached 56.38%, full-range raw MSE 55.73% and four-grade MSE 58.72%. [Matched targets](data/orientation/encoding_yields.csv) · [Classification and ranking controls](data/orientation/controls_yields.csv)
-
-Using the original image orientation, MSE on binary hit labels gave higher mean Precision@96 than either the precision-at-*k* ramp or SPO+ at 64 fields, 256 fields and full labeling. [Ramp comparison](data/decision_yields.csv) · [SPO+ comparison](data/decision_spo_budget_yields.csv)
-
-ListNet’s top-one loss takes numerical relevance scores. In the 16-field, four-orientation screen, it reached 41.22% Precision@96 with four grades and 42.77% with a continuous score that increased only above the upper-fifth cutoff. Continuous percentiles and standardized log fluorescence reached 39.70% and 40.82% after rescaling each to give the brightest fifth the same total target probability as the four grades. [Relevance encodings and matched MSE controls](data/listnet_targets.csv)
-
-With all eligible fields and eight features, retaining only the upper-fifth order raised mean Precision@96 by 11.07 points for RankNet and RankSVM and by 12.76 for ListMLE relative to their full-order fits. All three upper-fifth rankers exceeded the 30.73% precision of raw-intensity MSE at eight features. At 128 features, raw-intensity MSE reached 57.42% and led all three. [Ranking comparisons](data/feature_crossover/rank_losses.csv) · [Within-ranker differences](data/feature_crossover/ranker_training_range.csv)
+1. **Loss or label?** With all eligible fields and eight features, four-grade ListNet led raw-intensity MSE by 12.24 percentage points. Changing only the labels under MSE recovered 9.64 points. At 96 features, ListNet and raw-intensity MSE differed by one hit across eight slides despite exchanging 302 nominees. [Matched grades](data/feature_crossover/encoding_and_loss.csv) · [Shortlist exchanges](data/feature_crossover/shortlist_exchanges.csv) · [ListNet relevance scores](data/listnet_targets.csv)
+2. **Which readings matter?** At 64 labeled fields, fitting log excess above the 80th percentile improved Precision@96 over binary membership at all six feature counts (+3.47 to +5.72 points). Keeping log excess only above the top 1% cutoff hurt at every width (−5.10 to −2.60 points). At 128 features, shuffling the readings among the brightest 20% of cells cost 10.34 points. [Gate comparisons](data/feature_crossover/gate_by_features.csv) · [Pairing test](data/grade_permutation.csv)
+3. **Field-bootstrap screening.** At 16 fields, averaging log-excess MSE fits over 64 resamples of the training fields gave the highest mean Precision@96 (44.43%), or 2.83 more hits per 96 than raw-intensity MSE. Its gain over unbagged log excess was 0.63 points (simultaneous 95% interval −0.48 to 1.75). At full labeling, the precision-at-*k* ramp led the marker-specific fits at 60.42%. The comparison covers 73 marker-specific configurations and 12 using additional source information per budget. [All 85 configurations and paired intervals](data/orientation/readout_comparison.csv) · [Four-view ranking controls](data/orientation/ranking_controls.csv)
 
 ![Mean Precision@96 for ten readouts across six image feature counts, with raw-intensity MSE shown as a dark curve](figures/paper/screening-gap.png)
 
@@ -54,16 +48,21 @@ python -m checks.decision cell-screening-inputs.zip --out reproduced/decision
 python -m checks.decision.spo_budgets cell-screening-inputs.zip --out reproduced/decision
 ```
 
-The [reflected image features](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v15.2/cell-screening-views.zip) support the range-by-scale experiment, its classification and ranking controls, and the ListNet relevance comparisons. These fits run on CPU.
+For the full four-orientation comparison, use the same solver, the [reflected image features](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v15.2/cell-screening-views.zip) and the [paired outcomes for the auxiliary readouts](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v16.1/alternate-readouts.zip). The refits run on CPU.
 
 ```sh
 python -m zipfile -e cell-screening-views.zip views
 python -m checks.orientation.encodings cell-screening-inputs.zip views --out reproduced/encodings
 python -m checks.orientation.refit_controls cell-screening-inputs.zip views --out reproduced/controls
+python -m checks.orientation.rankers cell-screening-inputs.zip views --out reproduced/four_view_rankers
 python -m checks.listnet_targets cell-screening-inputs.zip --views views --out reproduced/listnet_targets
+python -m checks.orientation.gate_controls cell-screening-inputs.zip views --out reproduced/four_view_gates
+python -m checks.orientation.field_bootstrap cell-screening-inputs.zip views --out reproduced/field_bootstrap
+python -m checks.decision.four_view cell-screening-inputs.zip --views views --out reproduced/four_view_decision
+python -m checks.orientation.compare reproduced --alternatives alternate-readouts.zip --out reproduced/readout_comparison.csv
 ```
 
-Add `--wide-grade-grid` to the last command to recheck the four-view, four-grade ListNet fit with a wider penalty grid.
+The ListNet refit accepts `--wide-grade-grid` to recheck the four-grade fit with a wider penalty grid.
 
 The [study release](https://github.com/yyttim/predict-then-select/releases/tag/screening-study-v15.2) also contains the image stacks, the encoder, its cocktail-stained training cells and the paired screening outcomes. With CUDA-enabled PyTorch, the image bundle can regenerate the feature tables:
 

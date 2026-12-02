@@ -51,7 +51,7 @@ def encodings(y, reference):
     )
 
 
-def screen_marker(task):
+def screen_marker(task, *, encode=encodings, target_names=TARGETS, uniform_ties=False):
     root, folder, marker, name, fields, seeds = task
     with threadpool_limits(1):
         views, mean, source = view_bank(root, folder, 1, marker)
@@ -59,7 +59,10 @@ def screen_marker(task):
         del held_views
         gold = np.lexsort((held["ids"], -held["fluorescence"])).astype(np.int32)
         block, draws, weights = paired_resamples(held, 1, marker, len(seeds))
-        panel = np.zeros((len(draws), len(fields), len(TARGETS)))
+        panel = np.zeros((len(draws), len(fields), len(target_names)))
+        if uniform_ties:
+            sizes = draws @ np.bincount(block)
+            random_hits = np.minimum(96, sizes) * ((sizes + 9) // 10) / sizes
         lists = []
         available = np.unique(source["field"][source["fit"]]).size
         for k, budget in enumerate(fields):
@@ -74,11 +77,16 @@ def screen_marker(task):
                     np.flatnonzero(take),
                     source["fluorescence"][take],
                     folds,
-                    encodings,
+                    encode,
                 )
                 scores = test @ augmented
                 orders = np.stack([np.lexsort((held["ids"], -s)) for s in scores.T])
                 hits = shortlist_hits(gold, orders.astype(np.int32), block, draws)
+                if uniform_ties:
+                    flat = np.ptp(scores, axis=0) == 0
+                    if flat.any():
+                        hits = hits.astype(float)
+                        hits[:, flat] = random_hits[:, None]
                 panel[:, k] += hits if full else weights[:, i, None] * hits
                 lists.append((name, budget, int(seed), *hits[0]))
     return panel, lists

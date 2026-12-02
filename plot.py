@@ -72,7 +72,7 @@ def screening_gap(tables, dest):
     legend_groups = []
     for suffix, title, style, anchor in [
         ("", "Full order", "--", 0.12),
-        ("20", "Upper-fifth order", "-", 0.39),
+        ("20", "Upper-tail order", "-", 0.39),
     ]:
         handles = []
         for name, color, marker, size in families:

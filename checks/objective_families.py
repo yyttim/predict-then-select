@@ -35,7 +35,7 @@ def targets(y, reference):
 
 
 def pointwise_slopes(x, y, folds):
-    """Tune raw-fluorescence MSE, upper-fifth log-excess MSE and binary cross-entropy on source folds."""
+    """Tune raw-fluorescence MSE, upper-tail log-excess MSE and binary cross-entropy on source folds."""
     ridge_error = np.zeros((len(PENALTIES), 2))
     logistic_error = np.zeros(len(LOGIT_GRID))
     for fold in (*np.unique(folds), None):
