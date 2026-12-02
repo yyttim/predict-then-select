@@ -114,7 +114,7 @@ def training(data, dest):
     save(fig, dest, "training-targets")
 
 
-def pairing(data, dest):
+def pairing(data, dest, source=None):
     frame = pd.read_csv(data / "grade_permutation.csv")
     frame = frame[frame.shuffle_scope == "all positive cells"]
     comparisons = [
@@ -122,24 +122,31 @@ def pairing(data, dest):
         "observed_minus_shuffled",
         "observed_minus_binary",
     ]
-    fig, axes = plt.subplots(1, 2, figsize=(WIDTH, 2.22), sharex=True, sharey=True)
+    panels = (20, 1) if source is None else (None,)
+    fig, axes = plt.subplots(
+        1, len(panels), figsize=(WIDTH, 2.22), sharex=True, sharey=True, squeeze=False
+    )
     fig.subplots_adjust(left=0.25, right=0.98, bottom=0.23, top=0.75, wspace=0.15)
-    for ax, percent in zip(axes, (20, 1)):
-        for source, _, color, symbol, fill in TRANSFERS:
-            arm = frame[(frame.source == source) & (frame.upper_percent == percent)]
+    for ax, percent in zip(axes[0], panels, strict=True):
+        for index, (_, _, color, symbol, fill) in enumerate(TRANSFERS):
+            side = index if source is None else source
+            gate = percent if source is None else (20, 1)[index]
+            arm = frame[(frame.source == side) & (frame.upper_percent == gate)]
             arm = arm.set_index("comparison").loc[comparisons]
             gain = arm.hits_per_96
             ax.errorbar(
                 gain,
-                np.array([2, 1, 0]) + (0.12, -0.12)[source],
+                np.array([2, 1, 0]) + (0.12, -0.12)[index],
                 xerr=np.stack((gain - arm.lo, arm.hi - gain)),
                 fmt=symbol,
                 color=color,
                 markerfacecolor=fill,
                 capsize=2.2,
                 elinewidth=1.0,
+                label=f"Upper {gate}%",
             )
-        ax.set_title(f"Upper {percent}% in training", loc="left")
+        if percent is not None:
+            ax.set_title(f"Upper {percent}% in training", loc="left")
         ax.set_ylim(-0.52, 2.52)
         ax.set_xlim(-8.3, 12.7)
         ax.set_xticks([-8, -4, 0, 4, 8, 12])
@@ -147,11 +154,14 @@ def pairing(data, dest):
         guide(ax, "x")
         ax.tick_params(axis="y", length=0)
         ax.spines["left"].set_visible(False)
-    axes[0].set_yticks(
+    axes[0, 0].set_yticks(
         [2, 1, 0], ["Shuffled − binary", "Paired − shuffled", "Paired − binary"]
     )
     fig.text(0.62, 0.022, "Change in hits per 96", ha="center")
-    direction_key(fig)
+    if source is None:
+        direction_key(fig)
+    else:
+        legend(fig, *axes[0, 0].get_legend_handles_labels())
     save(fig, dest, "pairing")
 
 
@@ -319,15 +329,15 @@ def objective_families(tables, dest):
     save(fig, dest, "objective-families")
 
 
-def screening_gap(tables, dest):
-    """Show the B-to-A case at a fixed full-label budget and fixed list size."""
+def screening_gap(tables, dest, source=1):
+    """Compare feature counts at a fixed full-label budget and fixed list size."""
     directory = tables / "feature_crossover"
     table = pd.read_csv(directory / "yields.csv")
-    values = table[table.source == 1].pivot(
+    values = table[table.source == source].pivot(
         index="components", columns="method", values="hits"
     )
     rankers = pd.read_csv(directory / "rank_losses.csv")
-    gains = rankers[rankers.source == 1].pivot(
+    gains = rankers[rankers.source == source].pivot(
         index="components", columns="ranker", values="ranker_minus_raw"
     )
     x = np.log2(values.index.to_numpy())
@@ -382,11 +392,15 @@ def screening_gap(tables, dest):
         ax.set_xlim(x[0] - 0.15, x[-1] + 0.14)
         guide(ax, "y")
     level.set_ylabel("Hits per 96")
-    level.set_title("B to A, all labeled fields", loc="left")
-    level.set_ylim(18, 60)
+    direction = ("A to B", "B to A")[source]
+    level.set_title(f"{direction}, all labeled fields", loc="left")
+    level.set_ylim(18, max(60, values.max().max() + 1))
     level.set_yticks([20, 30, 40, 50, 60])
     gap.axhline(0, color=GREY, lw=0.85, linestyle="--")
-    gap.set_ylim(-5.2, 13.8)
+    displayed = gains[["ListNet", "ListMLE20", "RankNet20", "RankSVM20"]]
+    gap.set_ylim(
+        min(-5.2, displayed.min().min() - 0.4), max(13.8, displayed.max().max() + 0.4)
+    )
     gap.set_yticks([-4, 0, 4, 8, 12])
     gap.set_title("Extra hits over regression", loc="left")
     fig.text(0.54, 0.025, "Image components (log scale)", ha="center")
@@ -397,8 +411,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     root = Path(__file__).resolve().parent
     parser.add_argument("tables", nargs="?", type=Path, default=root / "data")
-    parser.add_argument("figures", nargs="?", type=Path, default=root / "figures")
+    parser.add_argument("figures", nargs="?", type=Path)
+    parser.add_argument(
+        "--source",
+        choices=("A", "B"),
+        help="Plot the four report figures for one training isolation",
+    )
     args = parser.parse_args()
+    if args.figures is None:
+        args.figures = root / "figures"
+        if args.source is not None:
+            args.figures /= "paper" if args.source == "B" else "source-A"
     args.figures.mkdir(parents=True, exist_ok=True)
     with plt.rc_context(
         {
@@ -413,7 +436,8 @@ def main():
             "savefig.dpi": 200,
         }
     ):
-        training_size(args.tables, args.figures)
+        if args.source is None:
+            training_size(args.tables, args.figures)
     plt.rcParams.update(
         {
             "font.family": "DejaVu Sans",
@@ -439,6 +463,18 @@ def main():
             "pdf.fonttype": 42,
         }
     )
+    if args.source is not None:
+        from checks.channels.plot_pairing import figure as pairing_strength
+        from checks.grade_cutoff import plot as cutoff_sweep
+
+        source = ("A", "B").index(args.source)
+        screening_gap(args.tables, args.figures, source)
+        cutoff_sweep(args.tables / "grade_cutoff/curves.csv", args.figures, source)
+        pairing(args.tables, args.figures, source)
+        pairing_strength(
+            args.tables / "grade_channel/partial_pairing.csv", args.figures, source
+        )
+        return
     training(args.tables, args.figures)
     pairing(args.tables, args.figures)
     markers(args.tables, args.figures)

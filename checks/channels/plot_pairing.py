@@ -12,8 +12,10 @@ import pandas as pd
 from plot import GREY, INK, RUST, TEAL, WIDTH, guide, legend, save
 
 
-def figure(table, output):
+def figure(table, output, source=None):
     data = pd.read_csv(table)
+    if source is not None:
+        data = data.loc[data.source == source]
     curves = data.groupby(["upper_percent", "rho"])[
         ["partial_minus_binary", "mean_score_minus_binary"]
     ].mean()

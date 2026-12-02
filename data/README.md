@@ -1,5 +1,7 @@
 # Study tables
 
+The report trains on preparation B and screens the complete single-antibody slides of preparation A. [Paper figures](../figures/paper) use the rows marked `source=1` in the archived fits. [Repeated field draws from B](feature_crossover/field_resampling.csv) give the sample means and paired win counts at each feature and label budget.
+
 The primary comparison holds the training cutoff fixed and measures how many more cells the graded target recovers. The [pairing analysis](grade_channel/partial_pairing.md) examines what the measured intensities add. Further results cover [reading counts](graded_support/README.md), [direct precision optimization](../checks/decision/README.md) and [spatial structure and source validation](screen_rules/README.md).
 
 The [regression scale comparison](regression_scale.csv) crosses raw and log intensity with full-range and upper-fifth regression. The [source-choice table](screen_rules/choice.md) compares four prespecified targets with choosing one by validation. In a separate brightfield assay, the [waveform check](external_optical/waveform_sensitivity.md) measures how fluorescence eligibility affects the comparison with ordinary regression.

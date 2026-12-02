@@ -24,7 +24,7 @@ The classification, ListNet and RankNet controls also use all four orientations 
 
 At 16 fields the best conventional fit in each direction was four-view ordinary regression, with 39.55 and 39.83 hits. Four-view upper-fifth grading gained 1.65 [0.07, 3.18] and 2.22 [0.88, 3.55] over the best of the four controls. At 64 fields these gains were 0.54 and 1.18 over ListNet. At full labeling the differences were −0.12 and +0.62. The strongest-control intervals account for choosing among the four alternatives and cover both directions at the given budget. [Absolute results](controls_yields.csv) · [Paired comparisons](controls_contrasts.csv)
 
-The [controls archive](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v11/orientation-controls.zip) supplies paired per-fit hit counts and the corresponding bootstrap panel. The following command verifies the aggregation and reconstructs the two control tables from these counts.
+The [controls archive](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v12/orientation-controls.zip) supplies paired per-fit hit counts and the corresponding bootstrap panel. The following command verifies the aggregation and reconstructs the two control tables from these counts.
 
 ```sh
 python -m checks.orientation.controls orientation-controls.zip --out reproduced/orientation-controls

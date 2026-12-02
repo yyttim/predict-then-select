@@ -255,7 +255,7 @@ def summarize(fits, fields, components, markers):
     return curves, comparisons, choices, draw_rows, counts_rows, grid_limits
 
 
-def plot(table, directory):
+def plot(table, directory, source=None):
     import matplotlib
 
     matplotlib.use("Agg")
@@ -263,8 +263,10 @@ def plot(table, directory):
 
     frame = pd.read_csv(table)
     frame = frame[(frame.fields == 64) & (frame.components == 128)]
-    fig, axes = plt.subplots(1, 2, figsize=(7.4, 3.05), sharey=True)
-    for side, ax in enumerate(axes):
+    sources = (0, 1) if source is None else (source,)
+    size = (7.4, 3.05) if source is None else (5.5, 2.48)
+    fig, axes = plt.subplots(1, len(sources), figsize=size, sharey=True, squeeze=False)
+    for ax, side in zip(axes[0], sources, strict=True):
         arm = frame[frame.source == side].sort_values("upper_percent")
         ax.axvline(20, color="#9ba6a4", linewidth=0.8, zorder=0)
         ax.plot(
@@ -304,17 +306,18 @@ def plot(table, directory):
         ax.tick_params(length=3, labelsize=9)
         ax.grid(axis="y", color="#e4e8e7", linewidth=0.6)
         ax.set_axisbelow(True)
-        ax.set_title(
-            ("A to B", "B to A")[side], loc="left", fontsize=11, fontweight="bold"
-        )
+        if source is None:
+            ax.set_title(
+                ("A to B", "B to A")[side], loc="left", fontsize=11, fontweight="bold"
+            )
         ax.set_xlabel("Upper fraction of training cells (%)", fontsize=9.5)
-    axes[0].set_ylabel("Hits per 96 selections", fontsize=9.5)
-    handles, labels = axes[0].get_legend_handles_labels()
+    axes[0, 0].set_ylabel("Hits per 96 selections", fontsize=9.5)
+    handles, labels = axes[0, 0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", ncol=3, frameon=False, fontsize=9)
-    fig.subplots_adjust(left=0.09, right=0.985, bottom=0.17, top=0.77, wspace=0.15)
+    fig.subplots_adjust(left=0.105, right=0.975, bottom=0.21, top=0.79, wspace=0.15)
     directory.mkdir(exist_ok=True, parents=True)
-    for ext in ("pdf", "png"):
-        fig.savefig(directory / f"graded-cutoff-sweep.{ext}", dpi=200)
+    fig.savefig(directory / "graded-cutoff-sweep.pdf", metadata={"CreationDate": None})
+    fig.savefig(directory / "graded-cutoff-sweep.png", dpi=200)
     plt.close(fig)
 
 
