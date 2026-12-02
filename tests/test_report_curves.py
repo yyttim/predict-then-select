@@ -36,11 +36,14 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
         yields = pd.read_csv(tables / "feature_crossover/yields.csv")
         raw = yields[yields.method == "raw"].sort_values("components")
         np.testing.assert_allclose(left.lines[0].get_ydata(), factor * raw.hits)
-        rankers = pd.read_csv(tables / "feature_crossover/rank_losses.csv")
-        listnet = rankers[rankers.ranker == "ListNet"].sort_values("components")
-        np.testing.assert_allclose(
-            right.lines[0].get_ydata(), factor * listnet.ranker_minus_raw
-        )
+        effects = pd.read_csv(tables / "feature_crossover/encoding_and_loss.csv")
+        contrasts = ["ordinal_ridge_minus_raw", "ListNet_minus_ordinal_ridge"]
+        for bars, size in zip(right.containers, (8, 128), strict=True):
+            expected = effects[effects.components == size].set_index("contrast").loc[contrasts]
+            means, _, (intervals,) = bars.lines
+            np.testing.assert_allclose(means.get_ydata(orig=False), factor * expected.hits)
+            limits = np.asarray(intervals.get_segments())[:, :, 1]
+            np.testing.assert_allclose(limits, factor * expected[["lo", "hi"]])
 
         plot.cutoff_sweep(tables / "grade_cutoff/curves.csv", tmp_path)
         (axis,) = rendered["graded-cutoff-sweep"].axes

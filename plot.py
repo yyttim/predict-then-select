@@ -53,74 +53,58 @@ def screening_gap(tables, dest):
         table.pivot(index="components", columns="method", values="hits")
         * PERCENT_PER_HIT
     )
-    rankers = pd.read_csv(directory / "rank_losses.csv")
-    gains = (
-        rankers.pivot(index="components", columns="ranker", values="ranker_minus_raw")
-        * PERCENT_PER_HIT
-    )
+    contrasts = pd.read_csv(directory / "encoding_and_loss.csv")
+    contrasts = contrasts.set_index(["components", "contrast"])
+    contrasts = contrasts[["hits", "lo", "hi"]] * PERCENT_PER_HIT
     x = np.log2(values.index.to_numpy())
     fig, (level, gap) = plt.subplots(1, 2, figsize=(WIDTH, 2.45))
-    fig.subplots_adjust(left=0.083, right=0.984, top=0.71, bottom=0.23, wspace=0.29)
-    groups = [
-        (
-            level,
-            values,
-            [
-                ("raw", "Raw-intensity MSE", INK, "D", "-"),
-                ("classify10", "Logistic classifier", "#526995", "s", "--"),
-                ("RankNet", "RankNet", RUST, "^", "-."),
-                ("ListNet", "ListNet", TEAL, "o", "-"),
-            ],
-        ),
-        (
-            gap,
-            gains,
-            [
-                ("ListNet", "ListNet", TEAL, "o", "-"),
-                ("ListMLE20", "ListMLE 20%", "#765c86", "D", "--"),
-                ("RankNet20", "RankNet 20%", RUST, "^", "-."),
-                ("RankSVM20", "RankSVM 20%", "#526995", "s", ":"),
-            ],
-        ),
-    ]
-    for ax, frame, styles in groups:
-        for method, label, color, marker, line in styles:
-            ax.plot(
-                x,
-                frame.loc[values.index, method],
-                marker=marker,
-                color=color,
-                linestyle=line,
-                label=label,
-                markersize=3.2,
-                lw=1.25,
-                markerfacecolor=color if method in ("raw", "ListNet") else "white",
-            )
-        ax.legend(
-            loc="lower center",
-            bbox_to_anchor=(0.5, 1.13),
-            ncol=2,
-            fontsize=6.9,
-            handlelength=1.35,
-            columnspacing=0.8,
-            handletextpad=0.4,
+    fig.subplots_adjust(left=0.083, right=0.984, top=0.71, bottom=0.24, wspace=0.31)
+    for method, label, color, marker, line in [
+        ("raw", "Raw-intensity MSE", INK, "D", "-"),
+        ("classify10", "Logistic classifier", "#526995", "s", "--"),
+        ("RankNet", "RankNet", RUST, "^", "-."),
+        ("ListNet", "ListNet", TEAL, "o", "-"),
+    ]:
+        level.plot(
+            x, values[method], marker=marker, color=color, linestyle=line,
+            label=label, markersize=3.2, lw=1.25,
+            markerfacecolor=color if method in ("raw", "ListNet") else "white",
         )
-        ax.set_xticks(x, values.index)
-        ax.tick_params(axis="x", labelsize=7)
-        ax.set_xlim(x[0] - 0.15, x[-1] + 0.14)
-        guide(ax, "y")
+    level.legend(
+        loc="lower center", bbox_to_anchor=(0.5, 1.13), ncol=2, fontsize=6.9,
+        handlelength=1.35, columnspacing=0.8, handletextpad=0.4,
+    )
+    level.set_xticks(x, values.index)
+    level.tick_params(axis="x", labelsize=7)
+    level.set_xlim(x[0] - 0.15, x[-1] + 0.14)
+    guide(level, "y")
+    level.set_xlabel("Image components (log scale)")
     level.set_ylabel("Precision@96 (%)")
     level.set_title("All labeled training fields", loc="left")
     level.set_ylim(18, max(60, values.max().max() + 1))
     level.set_yticks([20, 30, 40, 50, 60])
-    gap.axhline(0, color=GREY, lw=0.85, linestyle="--")
-    displayed = gains[["ListNet", "ListMLE20", "RankNet20", "RankSVM20"]]
-    gap.set_ylim(
-        min(-5.2, displayed.min().min() - 0.4), max(13.8, displayed.max().max() + 0.4)
+    changes = ["ordinal_ridge_minus_raw", "ListNet_minus_ordinal_ridge"]
+    for size, offset, marker, color in [(8, -0.10, "o", TEAL), (128, 0.10, "s", INK)]:
+        endpoints = contrasts.loc[size].loc[changes]
+        gap.errorbar(
+            np.arange(len(changes)) + offset, endpoints.hits,
+            yerr=[endpoints.hits - endpoints.lo, endpoints.hi - endpoints.hits],
+            fmt=marker, color=color, markerfacecolor=color if size == 8 else "white",
+            capsize=2.5, elinewidth=1, label=f"{size} components",
+        )
+    guide(gap, "y")
+    gap.axhline(0, color=GREY, lw=0.8, linestyle="--")
+    gap.legend(
+        loc="lower center", bbox_to_anchor=(0.5, 1.13), ncol=2, fontsize=6.9,
+        handlelength=1, columnspacing=1, handletextpad=0.4,
     )
-    gap.set_yticks([-4, 0, 4, 8, 12])
-    gap.set_title("Gain over raw-intensity MSE (pp)", loc="left")
-    fig.text(0.54, 0.025, "Image components (log scale)", ha="center")
+    gap.set_xticks([0, 1], ["Raw → four grades\n(fixed MSE)", "MSE → ListNet\n(fixed grades)"])
+    gap.tick_params(axis="x", labelsize=7)
+    gap.set_xlim(-0.45, 1.45)
+    shown = contrasts.loc[([8, 128], changes), :]
+    gap.set_ylim(min(-11, shown.lo.min() - 1), max(17, shown.hi.max() + 1))
+    gap.yaxis.set_major_locator(plt.MaxNLocator(nbins=5, steps=[1, 2, 4, 8, 10]))
+    gap.set_title("Change in Precision@96 (pp)", loc="left")
     save(fig, dest, "screening-gap")
 
 
