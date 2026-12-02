@@ -15,7 +15,6 @@ from threadpoolctl import threadpool_limits
 from reproduce import (
     N_BOOT,
     SEEDS,
-    family_bounds,
     field_draw,
     open_bundle,
     read_marker,
@@ -162,8 +161,9 @@ def enriched(x, tr, group, fields, common, seed, marker):
 
 
 def fit_one(task):
-    root, out, b, j = task
-    x, train = read_marker(root, b, b, j)
+    root, out, j = task
+    b = 1
+    x, train = read_marker(root, 1, j)
     fields = np.unique(train["field"][train["fit"]])
     gate, _, _ = groups(train["fluorescence"], train["fluorescence"][train["fit"]])
     common = np.intersect1d(
@@ -221,8 +221,9 @@ def scores_to_counts(scores, ids, gold, block, draws):
 
 
 def eval_one(task):
-    root, out, b, j = task
-    xt, test = read_marker(root, b, 1 - b, j)
+    root, out, j = task
+    b = 1
+    xt, test = read_marker(root, 0, j)
     ids = test["ids"]
     gold = np.lexsort((ids, -test["fluorescence"])).astype(np.int32)
     levels, block = np.unique(test["block"], return_inverse=True)
@@ -264,11 +265,8 @@ def eval_one(task):
 
 def report(out, markers, results):
     names = BANDS + THIN + REGIONS
-    idx = {v: k for k, v in enumerate(names)}
-    marker_boot = np.stack([t for t, _ in results]).reshape(
-        2, len(markers), N_BOOT + 1, len(names)
-    )
-    means = marker_boot.mean(1)
+    marker_boot = np.stack([t for t, _ in results])
+    means = marker_boot.mean(axis=0)
     cases = [v for _, records in results for v in records]
     cols = [
         "source",
@@ -288,114 +286,17 @@ def report(out, markers, results):
         *names,
     ]
     pd.DataFrame(cases, columns=cols).to_csv(out / "cases.csv", index=False)
-    contrasts = {
-        "two_gate": [("two_gate", "binary20"), ("full20", "two_gate")],
-        "within_bins": [
-            ("fixed_full20", "coarse_means"),
-            ("shoulder_only", "coarse_means"),
-            ("top_only", "coarse_means"),
-            ("fixed_full20", "top_only"),
-        ],
-        "thin": [
-            ("fixed_full20", "binary20"),
-            ("mean_impute", "binary20"),
-            ("unbiased", "binary20"),
-            ("fixed_full20", "mean_impute"),
-            ("fixed_full20", "unbiased"),
-            ("fixed_full1", "fixed_binary1"),
-        ],
-        "matched_location": [("shoulder4", "extreme4"), ("shoulder16", "extreme16")],
-        "matched_grade": [
-            ("shoulder4", "coarse"),
-            ("extreme4", "coarse"),
-            ("shoulder16", "coarse"),
-            ("extreme16", "coarse"),
-        ],
-        "matched_number": [("shoulder16", "shoulder4"), ("extreme16", "extreme4")],
-    }
-    rows = []
-    for fam, pairs in contrasts.items():
-        ds = np.column_stack(
-            [
-                means[b, :, idx[a]] - means[b, :, idx[c]]
-                for b in (0, 1)
-                for a, c in pairs
-            ]
-        )
-        lo, hi = family_bounds(ds)
-        for k, (b, (a, c)) in enumerate((b, p) for b in (0, 1) for p in pairs):
-            rows.append(
-                [
-                    fam,
-                    b,
-                    a,
-                    c,
-                    means[b, 0, idx[a]],
-                    means[b, 0, idx[c]],
-                    ds[0, k],
-                    lo[k],
-                    hi[k],
-                ]
-            )
-    pd.DataFrame(
-        rows,
-        columns=[
-            "family",
-            "source",
-            "target",
-            "control",
-            "target_hits",
-            "control_hits",
-            "gain",
-            "lo",
-            "hi",
-        ],
-    ).to_csv(out / "contrasts.csv", index=False)
-    meansrows = [
-        [b, m, method, marker_boot[b, j, 0, k]]
-        for b in (0, 1)
-        for j, m in enumerate(markers)
-        for k, method in enumerate(names)
-    ]
-    pd.DataFrame(meansrows, columns=["source", "marker", "method", "hits"]).to_csv(
-        out / "markers.csv", index=False
+    pd.DataFrame({"source": 1, "method": names, "hits": means[0]}).to_csv(
+        out / "yields.csv", index=False
     )
-    np.savez_compressed(out / "means.npz", values=means, methods=names)
-    write_matched_count(out, means, names)
-
-
-def write_matched_count(out, means, names):
-    index = list(names).index
-    wide = means[:, :, index("mean_impute")] - means[:, :, index("binary20")]
-    narrow = means[:, :, index("fixed_full1")] - means[:, :, index("fixed_binary1")]
-    delta = (wide - narrow).T
-    lo, hi = family_bounds(delta)
-    pd.DataFrame(
-        {"source": [0, 1], "wide_minus_narrow_gain": delta[0], "lo": lo, "hi": hi}
-    ).to_csv(out / "matched_count.csv", index=False)
+    np.savez_compressed(out / "resamples.npz", hits=means, methods=names)
 
 
 def main(args):
     out = args.out.resolve()
     (out / "heads").mkdir(exist_ok=True, parents=True)
-    design = {
-        "ordinary": "Original 40 matched 64-field draws. Separately source-CV selected B20, two equal gates (20 and 10), full log20; all remaining wide comparisons share B20 penalty. Compare conditional mean-valued strata with within-band and within-top grades.",
-        "thinning": "For each original training draw reveal exactly as many wide-group quantitative labels as there are inclusive 1% positives. 64 independent uniform subsets. Unrevealed high cells receive binary value 1. Mean-imputation from the visible subset and centered design-unbiased residual imputation (oracle group-mean scale) are separate diagnostic arms.",
-        "enriched": CALIB
-        + " Preselect 16 eligible source fields with both upper 90–99 and upper 99–100 cells, plus 48 uniformly random others. Every arm uses the same training cells, three binary gates (20,10,1) and ridge penalty. One randomly selected cell from each region in each of same 4 or 16 nested fields receives identical centered rank dispersion in its respective stratum. Allows a crossed finite-data test at matched grade-bearing fields and cells.",
-        "held": "Opposite whole single stain pool, measured upper tenth hit, 96 slots. Equal marker and individual draw weights. 1,999 external spatial and paired source-draw bootstraps. Contrast families separately declared in report().",
-        "seeds": SEEDS.tolist(),
-        "thinning_draws": N_THIN,
-    }
-    design_path = out / "design.json"
-    if design_path.exists():
-        assert json.loads(design_path.read_text(encoding="utf-8")) == design
-    else:
-        design_path.write_text(
-            json.dumps(design, indent=2, ensure_ascii=False), encoding="utf-8"
-        )
     with open_bundle(args.inputs) as (root, markers):
-        tasks = [(root, out, b, j) for b in (0, 1) for j in range(len(markers))]
+        tasks = [(root, out, j) for j in range(len(markers))]
         with ProcessPoolExecutor(args.jobs) as pool:
             hashes = dict(pool.map(fit_one, tasks))
         lock = out / "head_lock.json"
@@ -407,9 +308,6 @@ def main(args):
         with ProcessPoolExecutor(args.jobs) as pool:
             results = list(pool.map(eval_one, tasks))
         report(out, markers, results)
-    print(
-        pd.read_csv(out / "contrasts.csv").round(3).to_string(index=False), flush=True
-    )
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Compare two ways of retaining half the grade signal with ordinary regression."""
+"""Compare two ways of retaining half the grade signal with raw-fluorescence MSE regression."""
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
@@ -15,7 +15,6 @@ from reproduce import (
     CUTOFFS,
     N_BOOT,
     SEEDS,
-    family_bounds,
     field_draw,
     fluorescence_targets,
     open_bundle,
@@ -26,9 +25,10 @@ from reproduce import (
 
 
 def one_marker(task):
-    root, source, marker = task
-    x, train = read_marker(root, source, source, marker)
-    held_x, held = read_marker(root, source, 1 - source, marker)
+    root, marker = task
+    source = 1
+    x, train = read_marker(root, 1, marker)
+    held_x, held = read_marker(root, 0, marker)
     gold = np.lexsort((held["ids"], -held["fluorescence"])).astype(np.int32)
     blocks, copies, weights = paired_resamples(held, source, marker, len(SEEDS))
     means = np.zeros((N_BOOT + 1, 3))
@@ -58,38 +58,33 @@ def one_marker(task):
     return means
 
 
+def summarize(fits, out):
+    means = np.mean(fits, axis=0)
+    names = ("raw", "paired_half_weight", "partial_reassignment")
+    np.savez_compressed(out / "pairing_resamples.npz", hits=means, methods=names)
+    rows = [
+        (1, name, means[0, 0], means[0, j], means[0, j] - means[0, 0])
+        for j, name in enumerate(names[1:], 1)
+    ]
+    pd.DataFrame(rows, columns=["source", "method", "raw_hits", "hits", "gain"]).to_csv(
+        out / "pairing_benchmark.csv", index=False
+    )
+
+
 def main():
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("inputs", type=Path)
-    cli.add_argument("--out", type=Path, required=True)
-    cli.add_argument("--jobs", type=int, default=4)
-    args = cli.parse_args()
-    with open_bundle(args.inputs) as (root, markers):
-        tasks = [(root, source, j) for source in (0, 1) for j in range(len(markers))]
-        with ProcessPoolExecutor(max_workers=args.jobs) as pool:
-            raw = np.stack(list(pool.map(one_marker, tasks)))
-    means = raw.reshape(2, len(markers), N_BOOT + 1, 3).mean(1).transpose(1, 0, 2)
-    gaps = means[:, :, 1:] - means[:, :, :1]
-    lo, hi = family_bounds(gaps.reshape(N_BOOT + 1, 4))
-    rows = []
-    for s in (0, 1):
-        for j, name in enumerate(("paired_half_weight", "partial_reassignment")):
-            col = 2 * s + j
-            rows.append(
-                (
-                    s,
-                    name,
-                    means[0, s, 0],
-                    means[0, s, j + 1],
-                    gaps[0, s, j],
-                    lo[col],
-                    hi[col],
-                )
-            )
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(
-        rows, columns=["source", "method", "raw_hits", "hits", "gain", "lo", "hi"]
-    ).to_csv(args.out, index=False)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("inputs", type=Path)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--jobs", type=int, default=4)
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    with (
+        open_bundle(args.inputs) as (root, markers),
+        ProcessPoolExecutor(max_workers=args.jobs) as pool,
+    ):
+        tasks = [(root, j) for j in range(len(markers))]
+        fits = list(pool.map(one_marker, tasks))
+    summarize(fits, args.out)
 
 
 if __name__ == "__main__":

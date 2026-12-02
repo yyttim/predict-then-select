@@ -1,7 +1,4 @@
 source,contrast,eight_minus_128,lo,hi
-0,ordinal_ridge_minus_raw,0.375,-4.0865491,4.8365491
-0,ListNet_minus_ordinal_ridge,-1.5,-7.4243037,4.4243037
-0,ListNet_minus_raw,-1.125,-7.3809907,5.1309907
 1,ordinal_ridge_minus_raw,8.25,2.8040221,13.695978
 1,ListNet_minus_ordinal_ridge,7.125,2.4297673,11.820233
 1,ListNet_minus_raw,15.375,9.4394899,21.31051

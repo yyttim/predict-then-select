@@ -13,9 +13,7 @@ from checks.channels.score_variance import shortlist_hits
 from permute_grades import shuffled_targets
 from reproduce import (
     CUTOFFS,
-    N_BOOT,
     SEEDS,
-    family_bounds,
     field_draw,
     fluorescence_targets,
     open_bundle,
@@ -55,9 +53,10 @@ def score_assignments(targets, ridge_map, test_x, ids, high):
 
 
 def marker_result(task):
-    root, source, marker, name, repeats, mc_seed = task
-    x, train = read_marker(root, source, source, marker)
-    test_x, test = read_marker(root, source, 1 - source, marker)
+    root, marker, name, repeats, mc_seed = task
+    source = 1
+    x, train = read_marker(root, 1, marker)
+    test_x, test = read_marker(root, 0, marker)
     gold = np.lexsort((test["ids"], -test["fluorescence"]))
     high = np.zeros(len(gold), dtype=bool)
     high[gold[: (len(gold) + 9) // 10]] = True
@@ -158,34 +157,9 @@ def write_results(rows, out):
     summary["assignment_mc_se"] = (
         np.sqrt(grouped.assignment_mean_variance.sum(min_count=1)) / grouped.size()
     )
-    # These intervals condition on the observed candidate pools. All marker and method
-    # outcomes for one training draw are resampled together within each source.
-    half = (
-        cases[cases.rho == 0.5]
-        .groupby(["source", "upper_percent", "draw"])[methods]
-        .mean()
-    )
-    by_source = []
-    for b in (0, 1):
-        rng = np.random.default_rng(610231 + b)
-        weights = rng.multinomial(
-            len(SEEDS), np.full(len(SEEDS), 1 / len(SEEDS)), N_BOOT
-        )
-        weights = np.vstack((np.ones(len(SEEDS)), weights)) / len(SEEDS)
-        for q in (20, 1):
-            by_source.append(weights @ half.loc[b, q].reindex(SEEDS).to_numpy())
-    values = np.stack(by_source, axis=1)
-    intervals = []
-    for i, method in enumerate(methods):
-        lo, hi = family_bounds(values[:, :, i])
-        for col, (b, q) in enumerate((b, q) for b in (0, 1) for q in (20, 1)):
-            intervals.append((b, q, 0.5, method, values[0, col, i], lo[col], hi[col]))
     out.mkdir(parents=True, exist_ok=True)
     cases.to_csv(out / "partial_pairing_cases.csv", index=False)
     summary.to_csv(out / "partial_pairing.csv")
-    pd.DataFrame(
-        intervals, columns=[*keys, "comparison", "hits_per_96", "lo", "hi"]
-    ).to_csv(out / "partial_pairing_intervals.csv", index=False)
 
 
 def main():
@@ -200,8 +174,7 @@ def main():
         cli.error("--repeats must be at least two")
     with open_bundle(args.inputs) as (root, markers):
         tasks = [
-            (root, b, j, name, args.repeats, args.mc_seed)
-            for b in (0, 1)
+            (root, j, name, args.repeats, args.mc_seed)
             for j, name in enumerate(markers)
         ]
         with ProcessPoolExecutor(args.jobs) as pool:

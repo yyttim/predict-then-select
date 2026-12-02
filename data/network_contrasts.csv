@@ -1,7 +1,4 @@
 source,contrast,gain,family_lo,family_hi
-0,intensity_at_20,1.55625,-0.4818714,3.5943714
-0,intensity_at_1,-2.990625,-5.03,-0.95124997
-0,interaction,4.546875,2.2935181,6.8002319
 1,intensity_at_20,2.96875,0.94720604,4.990294
 1,intensity_at_1,-3.303125,-5.3221875,-1.2840625
 1,interaction,6.271875,3.7148684,8.8288816

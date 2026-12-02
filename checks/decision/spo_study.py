@@ -17,7 +17,6 @@ from threadpoolctl import threadpool_limits
 from reproduce import (
     N_BOOT,
     SEEDS,
-    family_bounds,
     open_bundle,
     paired_resamples,
     read_marker,
@@ -39,14 +38,14 @@ DESIGN = {
     "cv": "primary within-source spatial-fold average native loss weighted by cell count",
     "sensitivity": "maximum total source-held hits; ties by native loss then larger penalty",
     "pairing": "same source rows, folds, released fixed features and 96-slot test pool as ramp",
-    "family": "primary vs three controls in two directions; separate same six for sensitivity",
 }
 
 
 def source(task):
-    root, original, output, b, j, penalties = task
-    x, data = read_marker(root, b, b, j)
-    with np.load(root / f"batch{1 - b}_rows.npz") as held_rows:
+    root, original, output, j, penalties = task
+    b = 1
+    x, data = read_marker(root, 1, j)
+    with np.load(root / "batch0_rows.npz") as held_rows:
         target = int((held_rows["marker"] == j).sum())
     with np.load(original / "heads" / f"b{b}_a{j}_n64.npz") as reference:
         np.testing.assert_array_equal(reference["seeds"], SEEDS)
@@ -75,8 +74,9 @@ def source(task):
 
 
 def evaluate(task):
-    root, _, output, b, j, _ = task
-    x, rows = read_marker(root, b, 1 - b, j)
+    root, _, output, j, _ = task
+    b = 1
+    x, rows = read_marker(root, 0, j)
     ids = rows["ids"]
     gold = np.lexsort((ids, -rows["fluorescence"])).astype(np.int32)
     truth = np.zeros(len(ids), dtype=bool)
@@ -110,11 +110,7 @@ def run(inputs, original, output, jobs, wide):
     design = {**DESIGN, "penalties_in_2reward_units": penalties}
     freeze(output / "design.json", json.loads(json.dumps(design)))
     with open_bundle(inputs) as (root, markers):
-        tasks = [
-            (root, original, output, b, j, penalties)
-            for b in (0, 1)
-            for j in range(len(markers))
-        ]
+        tasks = [(root, original, output, j, penalties) for j in range(len(markers))]
         with ProcessPoolExecutor(jobs) as pool:
             hashes = dict(pool.map(source, tasks))
         freeze(output / "head_lock.json", hashes)
@@ -122,14 +118,12 @@ def run(inputs, original, output, jobs, wide):
             assert checksum == digest(output / name)
         with ProcessPoolExecutor(min(jobs, 4)) as pool:
             results = list(pool.map(evaluate, tasks))
-    total = np.stack([r[0] for r in results]).reshape(
-        2, len(markers), N_BOOT + 1, len(NAMES)
-    )
-    means = total.mean(axis=1)
+    total = np.stack([r[0] for r in results])
+    means = total.mean(axis=0)
     cases = [
-        (b, markers[j], *row)
-        for (_, _, _, b, j, _), (_, rows) in zip(tasks, results, strict=True)
-        for row in rows
+        (1, marker, *row)
+        for marker, (_, records) in zip(markers, results, strict=True)
+        for row in records
     ]
     columns = [
         "source",
@@ -145,25 +139,12 @@ def run(inputs, original, output, jobs, wide):
         "widest_plateau",
     ]
     pd.DataFrame(cases, columns=columns).to_csv(output / "cases.csv", index=False)
-    rows = []
-    for b in (0, 1):
-        rows.append((b, "mean", *means[b, 0]))
-        rows.extend((b, marker, *total[b, j, 0]) for j, marker in enumerate(markers))
+    rows = [(1, "mean", *means[0])]
+    rows.extend((1, name, *total[j, 0]) for j, name in enumerate(markers))
     pd.DataFrame(rows, columns=["source", "marker", *NAMES]).to_csv(
         output / "yields.csv", index=False
     )
-    contrasts = []
-    for i, rule in enumerate(NAMES[:2]):
-        diff = means[:, :, i, None] - means[:, :, 2:]
-        data = diff.transpose(1, 0, 2).reshape(N_BOOT + 1, -1)
-        lo, hi = family_bounds(data)
-        for b in (0, 1):
-            for h, control in enumerate(CONTROLS):
-                c = b * len(CONTROLS) + h
-                contrasts.append((rule, b, control, data[0, c], lo[c], hi[c]))
-    pd.DataFrame(
-        contrasts, columns=["method", "source", "control", "delta", "lo", "hi"]
-    ).to_csv(output / "contrasts.csv", index=False)
+    np.savez_compressed(output / "resamples.npz", hits=means, methods=NAMES)
 
 
 if __name__ == "__main__":

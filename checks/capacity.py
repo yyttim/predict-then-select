@@ -13,7 +13,6 @@ from reproduce import (
     METHODS,
     N_BOOT,
     SEEDS,
-    family_bounds,
     field_draw,
     fluorescence_targets,
     open_bundle,
@@ -76,9 +75,10 @@ def ranked_precision(ranked_blocks, ranked_truth, draws, quotas, boundary, remai
 
 
 def screen_marker(task):
-    root, source, marker = task
-    x, train = read_marker(root, source, source, marker)
-    test, held = read_marker(root, source, 1 - source, marker)
+    root, marker = task
+    source = 1
+    x, train = read_marker(root, 1, marker)
+    test, held = read_marker(root, 0, marker)
     gold = np.lexsort((held["ids"], -held["fluorescence"]))
     truth_rank = np.argsort(gold).astype(np.int32)
     block, draws, weights = paired_resamples(held, source, marker, len(SEEDS))
@@ -99,53 +99,35 @@ def screen_marker(task):
     return result
 
 
-def write_results(scores, out):
-    # Axes are bootstrap draw, source, method, and selected fraction.
-    wide = scores[:, :, 1] - scores[:, :, 0]
-    narrow = scores[:, :, 3] - scores[:, :, 2]
-    keys = {
-        "source": np.repeat([0, 1], len(FRACTIONS)),
-        "selected_fraction": [f"{pct}%" for pct in FRACTIONS] * 2,
-    }
-    out.mkdir(parents=True, exist_ok=True)
-    gains = []
-    interaction = wide - narrow
-    for cutoff, effect in [(20, wide), (1, narrow), (None, interaction)]:
-        matrix = effect.reshape(len(effect), -1)
-        lo, hi = family_bounds(matrix)
-        frame = pd.DataFrame(
-            dict(**keys, change_in_precision_pp=matrix[0], lo=lo, hi=hi)
-        )
-        if cutoff is None:
-            frame.to_csv(out / "selection_size.csv", index=False, float_format="%.8g")
-        else:
-            frame.insert(2, "training_upper_percent", cutoff)
-            gains.append(frame)
-    pd.concat(gains, ignore_index=True).to_csv(
-        out / "selection_size_gains.csv", index=False, float_format="%.8g"
+def summarize(fits, out):
+    means = np.mean(fits, axis=0)
+    np.savez_compressed(
+        out / "quota_resamples.npz", precision=means, methods=TARGETS, percent=FRACTIONS
     )
-    # Exploratory comparison of the smallest and largest shortlist fractions.
-    difference = interaction[:, :, 0] - interaction[:, :, -1]
-    lo, hi = family_bounds(difference)
-    for source in (0, 1):
-        print(
-            f"Source {source}, interaction at 1% minus 10% selected: "
-            f"{difference[0, source]:.2f} pp [{lo[source]:.2f}, {hi[source]:.2f}]"
-        )
+    rows = [
+        (1, method, pct, means[0, j, k])
+        for j, method in enumerate(TARGETS)
+        for k, pct in enumerate(FRACTIONS)
+    ]
+    pd.DataFrame(
+        rows, columns=["source", "method", "selected_fraction", "precision_pp"]
+    ).to_csv(out / "quota_yields.csv", index=False)
 
 
 def main():
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("inputs", type=Path, help="screening inputs ZIP or directory")
-    cli.add_argument("--out", type=Path, default=Path("reproduced"))
-    cli.add_argument("--jobs", type=int, default=2)
-    args = cli.parse_args()
-    with open_bundle(args.inputs) as (root, markers):
-        tasks = [(root, s, m) for s in (0, 1) for m in range(len(markers))]
-        with ProcessPoolExecutor(max_workers=args.jobs) as pool:
-            scores = np.stack(list(pool.map(screen_marker, tasks)))
-    scores = scores.reshape(2, len(markers), N_BOOT + 1, len(TARGETS), len(FRACTIONS))
-    write_results(scores.mean(axis=1).transpose(1, 0, 2, 3), args.out)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("inputs", type=Path)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--jobs", type=int, default=4)
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    with (
+        open_bundle(args.inputs) as (root, markers),
+        ProcessPoolExecutor(max_workers=args.jobs) as pool,
+    ):
+        tasks = [(root, j) for j in range(len(markers))]
+        fits = list(pool.map(screen_marker, tasks))
+    summarize(fits, args.out)
 
 
 if __name__ == "__main__":

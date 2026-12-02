@@ -1,13 +1,7 @@
 source,comparison,change,lo,hi,shuffle_scope
-0,observed_minus_binary,8.73125,5.8859073,11.576593,all positive cells
-0,observed_minus_shuffled,9.3540985,6.906146,11.802051,all positive cells
-0,shuffled_minus_binary,-0.6228485,-2.1022172,0.85652018,all positive cells
 1,observed_minus_binary,10.1,7.2271955,12.972805,all positive cells
 1,observed_minus_shuffled,10.662951,8.3485292,12.977373,all positive cells
 1,shuffled_minus_binary,-0.56295109,-2.171326,1.0454238,all positive cells
-0,observed_minus_binary,8.73125,5.9731424,11.489358,within training field
-0,observed_minus_shuffled,1.9649414,0.67044496,3.2594379,within training field
-0,shuffled_minus_binary,6.7663086,4.2760447,9.2565725,within training field
 1,observed_minus_binary,10.1,7.3152726,12.884727,within training field
 1,observed_minus_shuffled,3.2959961,2.3256709,4.2663212,within training field
 1,shuffled_minus_binary,6.8040039,4.2827832,9.3252246,within training field

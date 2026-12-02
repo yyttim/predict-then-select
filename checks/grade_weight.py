@@ -13,7 +13,6 @@ from permute_grades import screen
 from reproduce import (
     N_BOOT,
     SEEDS,
-    family_bounds,
     field_draw,
     open_bundle,
     read_marker,
@@ -44,9 +43,10 @@ def grade_readouts(x, fluorescence, folds, percent):
 
 
 def image_marker(task):
-    root, source, marker = task
-    x, train = read_marker(root, source, source, marker)
-    held_x, held = read_marker(root, source, 1 - source, marker)
+    root, marker = task
+    source = 1
+    x, train = read_marker(root, 1, marker)
+    held_x, held = read_marker(root, 0, marker)
     truth = np.lexsort((held["ids"], -held["fluorescence"])).astype(np.int32)
     blocks, group = np.unique(held["block"], return_inverse=True)
     rng = np.random.default_rng(75011 + 919 * source + marker)
@@ -74,46 +74,17 @@ def image_marker(task):
     return total
 
 
-def summarize(means, pools):
-    # means[pool, bootstrap draw, cutoff, target]; draw zero is the observed sample.
-    rows, contrasts = [], []
-    for p, pool in enumerate(pools):
-        for j, q in enumerate(FRACTIONS):
-            rows.append((pool, q, *means[p, 0, j]))
-    for graded, reference in COMPARISONS:
-        diff = means[:, :, :, graded] - means[:, :, :, reference]
-        mat = diff.transpose(1, 0, 2).reshape(1 + N_BOOT, -1)
-        lo, hi = family_bounds(mat)
-        for i, (pool, q) in enumerate((p, q) for p in pools for q in FRACTIONS):
-            contrasts.append(
-                (pool, q, TARGETS[graded], TARGETS[reference], mat[0, i], lo[i], hi[i])
-            )
-    return (
-        pd.DataFrame(rows, columns=["pool", "upper_percent", *TARGETS]),
-        pd.DataFrame(
-            contrasts,
-            columns=[
-                "pool",
-                "upper_percent",
-                "target",
-                "reference",
-                "gain",
-                "lo",
-                "hi",
-            ],
-        ),
-    )
-
-
 def image_study(inputs, out, jobs):
-    with open_bundle(inputs) as (root, markers):
-        tasks = [(root, b, j) for b in (0, 1) for j in range(len(markers))]
-        with ProcessPoolExecutor(max_workers=jobs) as pool:
-            values = np.stack(list(pool.map(image_marker, tasks)))
-    means = values.reshape(2, len(markers), 1 + N_BOOT, 2, 3).mean(axis=1)
-    yields, effects = summarize(means, ["A to B", "B to A"])
-    yields.to_csv(out / "image_yields.csv", index=False)
-    effects.to_csv(out / "image_contrasts.csv", index=False)
+    with open_bundle(inputs) as (root, markers), ProcessPoolExecutor(jobs) as pool:
+        results = list(pool.map(image_marker, [(root, j) for j in range(len(markers))]))
+    means = np.mean(results, axis=0)
+    records = [("B to A", q, *means[0, j]) for j, q in enumerate(FRACTIONS)]
+    pd.DataFrame(records, columns=["pool", "upper_percent", *TARGETS]).to_csv(
+        out / "image_yields.csv", index=False
+    )
+    np.savez_compressed(
+        out / "weight_resamples.npz", hits=means, cutoffs=FRACTIONS, targets=TARGETS
+    )
 
 
 if __name__ == "__main__":

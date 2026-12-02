@@ -1,8 +1,6 @@
 """Uniform-oracle binary SPO+ at nested label budgets and on all source fields."""
 
 import argparse
-import hashlib
-import json
 import os
 import warnings
 from concurrent.futures import ProcessPoolExecutor
@@ -17,9 +15,7 @@ from scipy.optimize import OptimizeWarning, linprog
 from threadpoolctl import threadpool_limits
 
 from reproduce import (
-    N_BOOT,
     SEEDS,
-    family_bounds,
     open_bundle,
     paired_resamples,
     read_marker,
@@ -27,9 +23,9 @@ from reproduce import (
 )
 
 from .loss import ALPHAS, capacity, solve_majorant
-from .spo import loss, negative_only
-from .spo_study import DESIGN, WIDE
-from .study import BUDGETS, METHODS, PROTOCOL, digest, freeze, set_and_folds
+from .spo import choose, loss, negative_only
+from .spo_study import WIDE
+from .study import BUDGETS, set_and_folds
 
 NAMES = ("spo_original", "spo_wide", "binary10_ridge", "quantitative20")
 GRID_NAMES = NAMES[:2]
@@ -193,241 +189,89 @@ def budget_fit(x, y, folds, target):
     )
 
 
-def source(task):
-    root, original, output, b, j, budget, first, last = task
-    path = output / f"b{b}_m{j}_n{budget}_s{first}.npz"
-    if path.exists():
-        return path.name, digest(path)
-    x, data = read_marker(root, b, b, j)
-    with np.load(root / f"batch{1 - b}_rows.npz") as held:
-        target = np.count_nonzero(held["marker"] == j)
-    seeds = SEEDS if budget != -1 else [103]
-    with np.load(original / "heads" / f"b{b}_a{j}_n{budget}.npz") as f:
-        np.testing.assert_array_equal(f["seeds"], seeds)
-        np.testing.assert_array_equal(f["methods"], METHODS)
-        hashes, previous = f["hashes"], f["diagnostics"]
-    weights, diagnostics = [], []
-    with threadpool_limits(1):
-        for i in range(first, last):
-            take, folds = set_and_folds(data, seeds[i], j, budget)
-            y, ids = data["fluorescence"][take], data["ids"][take]
-            binary = (y >= np.sort(y)[-max(2, (len(y) + 9) // 10)]).astype(float)
-            assert hashlib.sha256(ids.astype("<i8").tobytes()).hexdigest() == hashes[i]
-            np.testing.assert_array_equal(
-                previous[i, :3], [len(y), binary.sum(), capacity(len(y), target)]
-            )
-            w, diag = budget_fit(x[take], binary, folds, target)
-            weights.append(w)
-            diagnostics.append(diag)
-    temp = path.with_suffix(".partial.npz")
-    np.savez_compressed(temp, weights=weights, diagnostics=diagnostics)
-    temp.replace(path)
-    return path.name, digest(path)
-
-
 def constant_yield(pool_sizes, k=96):
     """Exact expectation under uniformly breaking a complete tie in each resampled pool."""
     sizes = np.asarray(pool_sizes)
     return np.minimum(k, sizes) * ((sizes + 9) // 10) / sizes
 
 
-def evaluate(task):
-    root, original, output, b, j, budget, old_grids = task
-    x, rows = read_marker(root, b, 1 - b, j)
-    seeds = SEEDS if budget != -1 else [103]
-    block, copies, draw_weights = paired_resamples(rows, b, j, len(seeds))
-    random_hits = constant_yield(copies @ np.bincount(block))
-    ids = rows["ids"]
-    gold = np.lexsort((ids, -rows["fluorescence"])).astype(np.int32)
-    with np.load(original / "heads" / f"b{b}_a{j}_n{budget}.npz") as saved:
-        controls = saved["weights"][:, :, [METHODS.index(name) for name in CONTROLS]]
-        sizes = saved["diagnostics"][:, 0].astype(int)
-        capacities = saved["diagnostics"][:, 2].astype(int)
-    if budget == 64:
-        old = []
-        for folder in old_grids:
-            with np.load(folder / f"b{b}_a{j}.npz") as f:
-                assert not f["diagnostics"][:, 3].any()
-                old.append((f["weights"][:, :, 0], f["diagnostics"][:, [0, 2]]))
-        weights = np.stack([old[0][0], old[1][0]], axis=-1)
-        diag = np.column_stack(
-            (
-                old[0][1][:, 0],
-                old[1][1][:, 0],
-                np.zeros(len(seeds)),
-                np.full((len(seeds), 2), np.nan),
-                np.maximum(old[0][1][:, 1], old[1][1][:, 1]),
-            )
-        )
-    else:
-        weights, diagnostics = [], []
-        for first in range(0, len(seeds), 4):
-            with np.load(output / f"b{b}_m{j}_n{budget}_s{first}.npz") as f:
-                weights.extend(f["weights"])
-                diagnostics.extend(f["diagnostics"])
-        weights, diag = np.asarray(weights), np.asarray(diagnostics)
-    total = np.zeros((N_BOOT + 1, len(NAMES)))
-    records = []
+def fit_marker(task):
+    root, j, name, fields = task
+    x, tr = read_marker(root, 1, j)
+    test, held = read_marker(root, 0, j)
+    order = np.lexsort((held["ids"], -held["fluorescence"])).astype(np.int32)
+    seeds = SEEDS if fields > 0 else [103]
+    blocks, copies, weights = paired_resamples(held, 1, j, len(seeds))
+    tied = constant_yield(copies @ np.bincount(blocks))
+    hits = np.zeros((len(copies), 2))
+    rows = []
     with threadpool_limits(1):
-        for i, w in enumerate(np.concatenate([weights, controls], axis=2)):
-            scores = x @ w
-            ranks = np.array([np.lexsort((ids, -s)) for s in scores.T], dtype=np.int32)
-            hits = shortlist_hits(gold, ranks, block, copies).astype(float)
-            constant = np.ptp(scores, axis=0) == 0
-            assert np.all(constant[:2] == bool(diag[i, 2]))
-            hits[:, constant] = random_hits[:, None]
-            total += hits * draw_weights[:, i, None]
-            records.append(
-                (
-                    budget,
-                    b,
-                    j,
-                    int(seeds[i]),
-                    sizes[i],
-                    capacities[i],
-                    *diag[i],
-                    *hits[0],
-                )
+        for i, seed in enumerate(seeds):
+            take, folds = set_and_folds(tr, seed, j, fields)
+            y = tr["fluorescence"][take]
+            binary = (y >= np.sort(y)[-max(2, (len(y) + 9) // 10)]).astype(float)
+            if fields == 64:
+                slopes = []
+                for grid in (ALPHAS, WIDE):
+                    w, _ = choose(
+                        x[take], binary, tr["ids"][take], folds, len(order), grid
+                    )
+                    slopes.append(w[:, 0])
+                slopes = np.column_stack(slopes)
+            else:
+                slopes, _ = budget_fit(x[take], binary, folds, len(order))
+            scores = test @ slopes
+            ranked = np.stack([np.lexsort((held["ids"], -v)) for v in scores.T]).astype(
+                np.int32
             )
-    return total, records
+            counts = shortlist_hits(order, ranked, blocks, copies).astype(float)
+            zeros = np.ptp(scores, axis=0) == 0
+            counts[:, zeros] = tied[:, None]
+            hits += weights[:, i, None] * counts
+            rows.append((1, name, fields, int(seed), bool(zeros[0]), *counts[0]))
+    return fields, rows, hits
 
 
-def run(inputs, original, old_grids, output, jobs):
-    output.mkdir(parents=True, exist_ok=True)
-    assert json.loads((original / "design.json").read_text()) == PROTOCOL
-    lock = json.loads((original / "head_lock.json").read_text())
-    assert lock["design"] == digest(original / "design.json")
-    for name, checksum in lock["heads"].items():
-        assert digest(original / "heads" / name) == checksum
-    for folder, penalties in zip(old_grids, [ALPHAS, WIDE], strict=True):
-        design = {**DESIGN, "penalties_in_2reward_units": penalties}
-        assert json.loads((folder / "design.json").read_text()) == json.loads(
-            json.dumps(design)
-        )
-        for name, checksum in json.loads(
-            (folder / "head_lock.json").read_text()
-        ).items():
-            assert digest(folder / name) == checksum
-    with open_bundle(inputs) as (root, markers):
-        freeze(
-            output / "design.json",
-            {
-                "input_manifest": digest(root / "manifest.json"),
-                "control_heads": digest(original / "head_lock.json"),
-                "nonzero_direction": "strict separation and at most 2% relative norm error from the unit-face dual gap",
-                "old_heads": [digest(p / "head_lock.json") for p in old_grids],
-                "budgets": list(BUDGETS),
-                "penalties": list(WIDE),
-                "selection": "within-source cell-weighted held native SPO+ loss, first minimum on descending grid",
-                "test": "96 of all candidates, uniform expected yield for complete score ties, ID order otherwise",
-                "uncertainty": "1,999 shared paired draws and held blocks, all-source model fixed",
-                "family": "per grid, 4 simultaneous intervals per budget, and a separate family of 4 all-minus-64 changes",
-            },
-        )
-        tasks = [
-            (root, original, output, b, j, n, first, min(first + 4, count))
-            for n, count in ((-1, 1), (256, len(SEEDS)))
-            for first in range(0, count, 4)
-            for b in range(2)
-            for j in range(len(markers))
-        ]
-        with ProcessPoolExecutor(jobs) as pool:
-            hashes = dict(pool.map(source, tasks))
-        freeze(output / "head_lock.json", hashes)
-        for name, checksum in hashes.items():
-            assert digest(output / name) == checksum
-        tasks = [
-            (root, original, output, b, j, n, old_grids)
-            for n in BUDGETS
-            for b in range(2)
-            for j in range(len(markers))
-        ]
-        with ProcessPoolExecutor(min(jobs, 4)) as pool:
-            results = list(pool.map(evaluate, tasks))
-    macro = (
-        np.array([v for v, _ in results])
-        .reshape(3, 2, len(markers), N_BOOT + 1, len(NAMES))
-        .mean(axis=2)
-    )
-    cases = pd.DataFrame(
-        [row for _, records in results for row in records],
+def summarize(fits, out):
+    cases = [r for _, rows, _ in fits for r in rows]
+    pd.DataFrame(
+        cases,
         columns=[
-            "fields",
             "source",
             "marker",
-            "seed",
-            "training_cells",
-            "train_k",
-            "alpha_original",
-            "alpha_wide",
-            "zero",
-            "zero_residual",
-            "max_residual",
-            "max_gap",
-            *NAMES,
-        ],
-    )
-    cases["marker"] = cases["marker"].map(dict(enumerate(markers)))
-    cases.loc[cases.zero == 0, "zero_residual"] = np.nan
-    cases.to_csv(output / "decision_spo_budget_cases.csv", index=False)
-    yields, differences = [], []
-    for grid, method in enumerate(GRID_NAMES):
-        diff = macro[:, :, :, grid, None] - macro[:, :, :, 2:]
-        for i, n in enumerate(BUDGETS):
-            for b in range(2):
-                sub = cases[(cases.fields == n) & (cases.source == b)]
-                yields.append(
-                    (
-                        method,
-                        n,
-                        b,
-                        len(sub),
-                        int(sub.zero.sum()),
-                        *macro[i, b, 0, [grid, 2, 3]],
-                    )
-                )
-        for setting, values in zip(
-            ("64", "256", "all", "all_minus_64"),
-            [*diff, diff[-1] - diff[0]],
-            strict=True,
-        ):
-            panel = values.transpose(1, 0, 2).reshape(N_BOOT + 1, -1)
-            lo, hi = family_bounds(panel)
-            for b in range(2):
-                for m, control in enumerate(CONTROLS):
-                    i = b * len(CONTROLS) + m
-                    differences.append(
-                        (method, setting, b, control, panel[0, i], lo[i], hi[i])
-                    )
-    pd.DataFrame(
-        yields,
-        columns=[
-            "method",
             "fields",
-            "source",
-            "fits",
-            "certified_constant",
-            "spo_hits",
-            *CONTROLS,
+            "seed",
+            "constant",
+            "spo_original",
+            "spo_wide",
         ],
-    ).to_csv(output / "decision_spo_budget_yields.csv", index=False)
-    pd.DataFrame(
-        differences,
-        columns=["method", "comparison", "source", "control", "delta", "lo", "hi"],
-    ).to_csv(output / "decision_spo_budget_contrasts.csv", index=False)
+    ).to_csv(out / "spo_lists.csv", index=False)
+    for budget in BUDGETS:
+        hits = np.mean([h for n, _, h in fits if n == budget], axis=0)
+        np.savez_compressed(
+            out / f"spo_resamples_{budget}.npz", hits=hits, methods=GRID_NAMES
+        )
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for arg in ("inputs", "original_decision_results", "original_spo64", "wide_spo64"):
-        parser.add_argument(arg, type=Path)
+    parser.add_argument("inputs", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args()
-    run(
-        args.inputs,
-        args.original_decision_results,
-        (args.original_spo64, args.wide_spo64),
-        args.out,
-        args.jobs,
-    )
+    args.out.mkdir(parents=True, exist_ok=True)
+    with (
+        open_bundle(args.inputs) as (root, markers),
+        ProcessPoolExecutor(max_workers=args.jobs) as pool,
+    ):
+        tasks = [
+            (root, j, name, fields)
+            for fields in BUDGETS
+            for j, name in enumerate(markers)
+        ]
+        fits = list(pool.map(fit_marker, tasks))
+    summarize(fits, args.out)
+
+
+if __name__ == "__main__":
+    main()

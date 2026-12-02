@@ -1,6 +1,7 @@
 """Compare a listwise loss with squared error on the same ordinal fluorescence labels."""
 
 import argparse
+import json
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -10,7 +11,6 @@ from scipy.linalg import eigh
 
 from checks.listnet import listnet_readout, relevance_levels
 from checks.objective_families import (
-    CONVENTIONAL,
     DIMENSIONS,
     FIELD_BUDGETS,
     METHODS,
@@ -18,7 +18,7 @@ from checks.objective_families import (
     screen,
 )
 from checks.ranksvm import fit_ranksvm
-from reproduce import N_BOOT, PENALTIES, family_bounds, open_bundle
+from reproduce import PENALTIES, open_bundle
 
 LISTWISE_METHODS = ("ordinal_ridge", "ListNet")
 ALL_METHODS = (*METHODS, *LISTWISE_METHODS, "RankSVM", "RankSVM20")
@@ -68,194 +68,132 @@ def screen_marker(task):
     return screen(task, methods=ALL_METHODS, fit=all_slopes)
 
 
-def write_results(panel, out):
-    """Simultaneous bounds cover the two transfers and all controls within a comparison."""
-    out.mkdir(parents=True, exist_ok=True)
-    yields, contrasts = [], []
-    for b, budget in enumerate(FIELD_BUDGETS):
-        for d, dim in enumerate(DIMENSIONS):
-            cells = panel[:, :, b, d]
-            for s in (0, 1):
-                for m, method in enumerate(ALL_METHODS):
-                    yields.append((s, budget, dim, method, cells[0, s, m]))
-            for target, controls, best_name in (
-                (
-                    "ListNet",
-                    ("raw", "classify10", "ordinal_ridge"),
-                    "best_raw_or_classifier",
-                ),
-                (
-                    "Z20",
-                    (*CONVENTIONAL, "RankSVM", "ListNet"),
-                    "best_baseline_including_listnet",
-                ),
-            ):
+def write_contrasts(panel, out):
+    """Apply the simultaneous 95% critical value for each planned comparison family."""
+    calibration = json.loads(
+        Path(__file__).with_name("listwise_critical_values.json").read_text()
+    )
+    families = (
+        (
+            "ListNet",
+            ("raw", "classify10", "ordinal_ridge"),
+            2,
+            "best_raw_or_classifier",
+        ),
+        (
+            "Z20",
+            ("raw", "classify10", "RankNet", "RankSVM", "ListNet"),
+            5,
+            "best_baseline_including_listnet",
+        ),
+    )
+    rows = []
+    for i, budget in enumerate(FIELD_BUDGETS):
+        for j, width in enumerate(DIMENSIONS):
+            scores = panel[:, i, j]
+            for target, controls, eligible, best_name in families:
                 gaps = (
-                    cells[:, :, ALL_METHODS.index(target), None]
-                    - cells[:, :, [ALL_METHODS.index(c) for c in controls]]
+                    scores[:, [ALL_METHODS.index(target)]]
+                    - scores[:, [ALL_METHODS.index(c) for c in controls]]
                 )
-                lower, upper = family_bounds(gaps.reshape(len(panel), -1))
-                lower, upper = lower.reshape(2, -1), upper.reshape(2, -1)
-                for s in (0, 1):
-                    for j, control in enumerate(controls):
-                        contrasts.append(
-                            (
-                                s,
-                                budget,
-                                dim,
-                                target,
-                                control,
-                                control,
-                                gaps[0, s, j],
-                                lower[s, j],
-                                upper[s, j],
-                            )
-                        )
-                    # The same-label ridge fit diagnoses the loss; the raw/CE benchmark is separate.
-                    n = 2 if target == "ListNet" else len(controls)
-                    best = int(gaps[0, s, :n].argmin())
-                    contrasts.append(
-                        (
-                            s,
-                            budget,
-                            dim,
-                            target,
-                            best_name,
-                            controls[best],
-                            gaps[0, s, best],
-                            lower[s, :n].min(),
-                            upper[s, :n].min(),
-                        )
+                point = gaps[0]
+                step = calibration[f"{budget}/{width}"][target] * gaps[1:].std(
+                    axis=0, ddof=1
+                )
+                lo, hi = point - step, point + step
+                for k, name in enumerate(controls):
+                    rows.append(
+                        (1, budget, width, target, name, name, point[k], lo[k], hi[k])
                     )
-    relative = (
-        panel[..., ALL_METHODS.index("ListNet")] - panel[..., ALL_METHODS.index("raw")]
-    )
-    low, high = (DIMENSIONS.index(d) for d in (8, 128))
-    few = [FIELD_BUDGETS.index(b) for b in (16, 64)]
-    full = FIELD_BUDGETS.index(-1)
-    change_rows = []
-
-    def compare(label, fields, lower_resource, higher_resource):
-        change = lower_resource - higher_resource
-        lo, hi = (
-            v.reshape(2, -1) for v in family_bounds(change.reshape(len(panel), -1))
-        )
-        for s in (0, 1):
-            for j, b in enumerate(fields):
-                change_rows.append(
+                best = int(point[:eligible].argmin())
+                rows.append(
                     (
-                        label,
-                        s,
-                        b,
-                        lower_resource[0, s, j],
-                        higher_resource[0, s, j],
-                        change[0, s, j],
-                        lo[s, j],
-                        hi[s, j],
+                        1,
+                        budget,
+                        width,
+                        target,
+                        best_name,
+                        controls[best],
+                        point[best],
+                        lo[:eligible].min(),
+                        hi[:eligible].min(),
                     )
                 )
+    columns = [
+        "source",
+        "fields",
+        "components",
+        "method",
+        "comparison",
+        "control",
+        "gain",
+        "lo",
+        "hi",
+    ]
+    pd.DataFrame(rows, columns=columns).to_csv(
+        out / "listwise_contrasts.csv", index=False, float_format="%.8g"
+    )
 
-    compare(
-        "8_vs_128_at_same_budget",
-        FIELD_BUDGETS,
-        relative[..., low],
-        relative[..., high],
+
+def summarize(fits, markers, out):
+    rows, correlations = [], []
+    for marker, budget, panel, rho in fits:
+        correlations.extend(rho)
+        for j, width in enumerate(DIMENSIONS):
+            for k, method in enumerate(ALL_METHODS):
+                rows.append((1, marker, budget, width, method, panel[0, j, k]))
+    scores = pd.DataFrame(
+        rows, columns=["source", "marker", "fields", "components", "method", "hits"]
     )
-    for lo_dim, hi_dim in [(low, low), (low, high), (high, high)]:
-        limited = relative[:, :, few, lo_dim]
-        rest = np.broadcast_to(relative[:, :, full, hi_dim, None], limited.shape)
-        compare(
-            f"limited_{DIMENSIONS[lo_dim]}_vs_all_{DIMENSIONS[hi_dim]}",
-            (16, 64),
-            limited,
-            rest,
-        )
-    pd.DataFrame(
-        change_rows,
-        columns=[
-            "comparison",
-            "source",
-            "fields",
-            "listnet_minus_raw_first",
-            "listnet_minus_raw_second",
-            "first_minus_second",
-            "lo",
-            "hi",
+    keys = ["source", "fields", "components", "method"]
+    means = scores.groupby(keys, sort=False, as_index=False).hits.mean()
+    means.to_csv(out / "listwise_yields.csv", index=False, float_format="%.8g")
+    rho = pd.DataFrame(
+        correlations,
+        columns=["source", "marker", "fields", "components", "method", "spearman"],
+    )
+    rho = (
+        rho.groupby([*keys, "marker"], as_index=False)
+        .spearman.mean()
+        .groupby(keys, as_index=False)
+        .spearman.mean()
+    )
+    rho.merge(means, on=keys, validate="one_to_one").to_csv(
+        out / "microscopy_global.csv", index=False, float_format="%.8g"
+    )
+    panel = np.stack(
+        [
+            np.mean([values for _, b, values, _ in fits if b == budget], axis=0)
+            for budget in FIELD_BUDGETS
         ],
-    ).to_csv(out / "listwise_resources.csv", index=False, float_format="%.8g")
-    raw_index = ALL_METHODS.index("raw")
-    classifier = ALL_METHODS.index("classify10")
-    ranking = [ALL_METHODS.index(name) for name in ("RankNet", "RankSVM", "ListNet")]
-    family_mean = (
-        panel[..., raw_index] + panel[..., classifier] + panel[..., ranking].mean(-1)
-    ) / 3
-    method_mean = panel[..., [raw_index, classifier, *ranking]].mean(-1)
-    capacity_rows = []
-    indices = [FIELD_BUDGETS.index(b) for b in (16, 64, -1)]
-    for name, score in (
-        ("equal_families", family_mean),
-        ("equal_methods", method_mean),
-    ):
-        component_gain = (score[..., high] - score[..., low])[:, :, indices]
-        for label, fields, curve in [
-            ("128_minus_8", (16, 64, -1), component_gain),
-            (
-                "dimension_gain_all_minus_limited",
-                (16, 64),
-                component_gain[:, :, -1, None] - component_gain[:, :, :2],
-            ),
-        ]:
-            lo, hi = (
-                v.reshape(2, -1) for v in family_bounds(curve.reshape(len(panel), -1))
-            )
-            for source in (0, 1):
-                for j, budget in enumerate(fields):
-                    capacity_rows.append(
-                        (
-                            name,
-                            label,
-                            source,
-                            budget,
-                            curve[0, source, j],
-                            lo[source, j],
-                            hi[source, j],
-                        )
-                    )
-    pd.DataFrame(
-        capacity_rows,
-        columns=["average", "contrast", "source", "fields", "change", "lo", "hi"],
-    ).to_csv(out / "listwise_capacity.csv", index=False, float_format="%.8g")
-    keys = ["source", "fields", "components"]
-    pd.DataFrame(yields, columns=[*keys, "method", "hits"]).to_csv(
-        out / "listwise_yields.csv", index=False, float_format="%.8g"
+        axis=1,
     )
-    pd.DataFrame(
-        contrasts,
-        columns=[*keys, "method", "comparison", "control", "gain", "lo", "hi"],
-    ).to_csv(out / "listwise_contrasts.csv", index=False, float_format="%.8g")
+    write_contrasts(panel, out)
+    np.savez_compressed(
+        out / "family_resamples.npz",
+        hits=panel,
+        fields=FIELD_BUDGETS,
+        components=DIMENSIONS,
+        methods=ALL_METHODS,
+    )
 
 
 def main():
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("inputs", type=Path)
-    cli.add_argument("--out", type=Path, default=Path("listwise-screen"))
-    cli.add_argument("--jobs", type=int, default=4)
-    args = cli.parse_args()
-    shape = (N_BOOT + 1, 2, len(FIELD_BUDGETS), len(DIMENSIONS), len(ALL_METHODS))
-    panel = np.zeros(shape)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("inputs", type=Path)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--jobs", type=int, default=4)
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
     with (
         open_bundle(args.inputs) as (root, markers),
-        ProcessPoolExecutor(args.jobs) as pool,
+        ProcessPoolExecutor(max_workers=args.jobs) as pool,
     ):
         tasks = [
-            (root, s, j, b)
-            for b in FIELD_BUDGETS
-            for s in (0, 1)
-            for j in range(len(markers))
+            (root, j, budget) for budget in FIELD_BUDGETS for j in range(len(markers))
         ]
-        for s, _, budget, counts, _ in pool.map(screen_marker, tasks):
-            panel[:, s, FIELD_BUDGETS.index(budget)] += counts / len(markers)
-    write_results(panel, args.out)
+        fits = list(pool.map(screen_marker, tasks))
+    summarize(fits, markers, args.out)
 
 
 if __name__ == "__main__":

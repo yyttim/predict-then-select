@@ -10,11 +10,11 @@ from reproduce import SEEDS
 def test_mixed_starting_encoders_cannot_be_pooled(tmp_path):
     markers = ["CD3"]
     (tmp_path / "manifest.json").write_text(
-        json.dumps({"markers": markers, "sha256": {"encoder0.pt": "original"}})
+        json.dumps({"markers": markers, "sha256": {"encoder1.pt": "original"}})
     )
     ids = np.arange(100)
     np.savez(
-        tmp_path / "batch1_rows.npz",
+        tmp_path / "batch0_rows.npz",
         ids=ids,
         marker=np.zeros_like(ids),
         block=np.zeros_like(ids),
@@ -22,7 +22,7 @@ def test_mixed_starting_encoders_cannot_be_pooled(tmp_path):
     )
     scores = {"ids": ids, "seed": SEEDS[0], "scores": ids.astype(float)}
     # The earlier format used the checkpoint in the image bundle.
-    np.savez(tmp_path / f"b0_d00_{METHODS[0]}.npz", **scores)
-    np.savez(tmp_path / f"b0_d00_{METHODS[1]}.npz", **scores, encoder_sha256="refit")
+    np.savez(tmp_path / f"b1_d00_{METHODS[0]}.npz", **scores)
+    np.savez(tmp_path / f"b1_d00_{METHODS[1]}.npz", **scores, encoder_sha256="refit")
     with pytest.raises(ValueError, match="different starting encoders"):
         build_shortlists(tmp_path, tmp_path, tmp_path / "ranks.npz")

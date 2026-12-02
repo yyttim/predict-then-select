@@ -45,9 +45,10 @@ def nested_targets(grades, replicates, rng, sizes=SIZES):
 
 
 def marker_result(task):
-    root, source, marker, name, replicates, mc_seed = task
-    x, train = read_marker(root, source, source, marker)
-    candidates, held = read_marker(root, source, 1 - source, marker)
+    root, marker, name, replicates, mc_seed = task
+    source = 1
+    x, train = read_marker(root, 1, marker)
+    candidates, held = read_marker(root, 0, marker)
     ids = held["ids"]
     hits = np.zeros(len(ids), dtype=bool)
     hits[shortlist(held["fluorescence"], ids, (len(ids) + 9) // 10)] = True
@@ -84,14 +85,26 @@ def marker_result(task):
                         cells = shortlist(one_score, ids)
                         count = hits[cells].sum()
                         replacements = (~in_reference[cells]).sum()
-                        measurements.append((count, abs(count - ref_hits), replacements))
+                        measurements.append(
+                            (count, abs(count - ref_hits), replacements)
+                        )
                     values = np.asarray(measurements)
                     means = values.mean(axis=0)
                     # Independent bundles within this fit. Sizes share prefixes.
                     mc_var = values.var(axis=0, ddof=1) / replicates
                     rows.append(
-                        (source, name, seed, q, size, replicates, ref_hits, gap,
-                         *means, *mc_var)
+                        (
+                            source,
+                            name,
+                            seed,
+                            q,
+                            size,
+                            replicates,
+                            ref_hits,
+                            gap,
+                            *means,
+                            *mc_var,
+                        )
                     )
     return rows
 
@@ -100,8 +113,15 @@ def write_results(rows, out):
     cases = pd.DataFrame(
         rows,
         columns=[
-            "source", "marker", "draw", "upper_percent", "ensemble_size",
-            "mc_replicates", "reference_hits", "reference_gap", *METRICS,
+            "source",
+            "marker",
+            "draw",
+            "upper_percent",
+            "ensemble_size",
+            "mc_replicates",
+            "reference_hits",
+            "reference_gap",
+            *METRICS,
             *(f"{metric}_mc_var" for metric in METRICS),
         ],
     )
@@ -128,8 +148,7 @@ def main():
         cli.error("--replicates must be at least two")
     with open_bundle(args.inputs) as (root, markers):
         tasks = [
-            (root, source, j, name, args.replicates, args.mc_seed)
-            for source in (0, 1)
+            (root, j, name, args.replicates, args.mc_seed)
             for j, name in enumerate(markers)
         ]
         with ProcessPoolExecutor(args.jobs) as pool:

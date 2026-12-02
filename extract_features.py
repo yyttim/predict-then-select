@@ -1,4 +1,4 @@
-"""Rebuild the fixed optical features from the two source encoders and saved projections."""
+"""Rebuild the fixed optical features from the source encoder and its saved projection."""
 
 import argparse
 import hashlib
@@ -32,46 +32,53 @@ def extract(inputs, out, encoders=None, maps=None):
     map_dir = maps or encoders or Path(__file__).parent / "data/feature_maps"
     encoder_dir = encoders or inputs
     source = json.loads((inputs / "manifest.json").read_text())
-    files = []
-    for b in (0, 1):
-        row_file = f"batch{b}_rows.npz"
+    shutil.copyfile(inputs / "MODEL_LICENSE.txt", out / "MODEL_LICENSE.txt")
+    files = ["MODEL_LICENSE.txt"]
+    net = OptimizedHybridMultiTaskModel(num_proteins=6).cuda().eval()
+    state = torch.load(
+        encoder_dir / "encoder1.pt", weights_only=True, map_location="cpu"
+    )
+    net.load_state_dict(state["state"])
+    with np.load(map_dir / "encoder1.npz") as archive:
+        mapping = dict(archive)
+    for batch in (0, 1):
+        row_file = f"batch{batch}_rows.npz"
         shutil.copyfile(inputs / row_file, out / row_file)
         files.append(row_file)
-        net = OptimizedHybridMultiTaskModel(num_proteins=6).cuda().eval()
-        state = torch.load(
-            encoder_dir / f"encoder{b}.pt", weights_only=True, map_location="cpu"
+        images = np.load(inputs / f"batch{batch}_images.npy", mmap_mode="r")
+        name = f"encoder1_batch{batch}.npy"
+        result = np.lib.format.open_memmap(
+            out / name, mode="w+", dtype=np.float32, shape=(len(images), 128)
         )
-        net.load_state_dict(state["state"])
-        with np.load(map_dir / f"encoder{b}.npz") as archive:
-            mapping = dict(archive)
-        for c in (0, 1):
-            images = np.load(inputs / f"batch{c}_images.npy", mmap_mode="r")
-            name = f"encoder{b}_batch{c}.npy"
-            result = np.lib.format.open_memmap(
-                out / name, mode="w+", dtype=np.float32, shape=(len(images), 128)
-            )
-            for i in range(0, len(images), 1024):
-                embeddings = []
-                for part in range(i, min(i + 1024, len(images)), 256):
-                    x = torch.tensor(
-                        images[part : part + 256], dtype=torch.float32, device="cuda"
-                    )
-                    x.div_(255).sub_(0.5).div_(0.5)
-                    embeddings.append(
-                        net(x, return_features=True)[2]["shared_features"].cpu().numpy()
-                    )
-                block = project(np.concatenate(embeddings), mapping)
-                result[i : i + len(block)] = block
-            del result
-            files.append(name)
-            print(name, flush=True)
+        for i in range(0, len(images), 1024):
+            embeddings = []
+            for part in range(i, min(i + 1024, len(images)), 256):
+                x = torch.tensor(
+                    images[part : part + 256], dtype=torch.float32, device="cuda"
+                )
+                x.div_(255).sub_(0.5).div_(0.5)
+                embeddings.append(
+                    net(x, return_features=True)[2]["shared_features"].cpu().numpy()
+                )
+            block = project(np.concatenate(embeddings), mapping)
+            result[i : i + len(block)] = block
+        del result
+        files.append(name)
+        print(name, flush=True)
     hashes = {}
     for name in files:
         with (out / name).open("rb") as f:
             hashes[name] = hashlib.file_digest(f, "sha256").hexdigest()
     (out / "manifest.json").write_text(
         json.dumps(
-            {"format": 1, "markers": source["markers"], "sha256": hashes}, indent=2
+            {
+                "format": 1,
+                "markers": source["markers"],
+                "sha256": hashes,
+                "training_isolation": "B",
+                "screening_isolation": "A",
+            },
+            indent=2,
         )
     )
 

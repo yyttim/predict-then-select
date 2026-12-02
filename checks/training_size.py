@@ -10,7 +10,6 @@ from threadpoolctl import threadpool_limits
 
 from reproduce import (
     N_BOOT,
-    family_bounds,
     field_draw,
     fluorescence_targets,
     open_bundle,
@@ -25,9 +24,10 @@ BUDGETS = (64, 256, 1024, None)
 
 
 def screen_marker(task):
-    root, b, j = task
-    x, train = read_marker(root, b, b, j)
-    test, held = read_marker(root, b, 1 - b, j)
+    root, j = task
+    b = 1
+    x, train = read_marker(root, 1, j)
+    test, held = read_marker(root, 0, j)
     gold = np.lexsort((held["ids"], -held["fluorescence"])).astype(np.int32)
     block, draws, weights = paired_resamples(held, b, j, len(SEEDS))
     n_fields = len(np.unique(train["field"][train["fit"]]))
@@ -50,29 +50,28 @@ def screen_marker(task):
     return effects
 
 
-def main():
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("inputs", type=Path)
-    cli.add_argument("--out", type=Path, default=Path("reproduced"))
-    cli.add_argument("--jobs", type=int, default=2)
-    args = cli.parse_args()
-    with open_bundle(args.inputs) as (root, markers):
-        tasks = [(root, b, j) for b in (0, 1) for j in range(len(markers))]
-        with ProcessPoolExecutor(max_workers=args.jobs) as pool:
-            effects = np.stack(list(pool.map(screen_marker, tasks)))
-    mean = effects.reshape(2, len(markers), N_BOOT + 1, len(BUDGETS)).mean(axis=1)
-    values = mean.transpose(1, 0, 2).reshape(N_BOOT + 1, -1)
-    lo, hi = family_bounds(values)
-    args.out.mkdir(parents=True, exist_ok=True)
+def summarize(fits, out):
+    values = np.mean(fits, axis=0)
     pd.DataFrame(
-        {
-            "source": np.repeat([0, 1], len(BUDGETS)),
-            "training_fields": [64, 256, 1024, "all"] * 2,
-            "change": values[0],
-            "lo": lo,
-            "hi": hi,
-        }
-    ).to_csv(args.out / "training_size.csv", index=False)
+        {"source": 1, "training_fields": [64, 256, 1024, "all"], "change": values[0]}
+    ).to_csv(out / "training_size.csv", index=False)
+    np.savez_compressed(out / "training_size_resamples.npz", interaction=values)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("inputs", type=Path)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--jobs", type=int, default=4)
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    with (
+        open_bundle(args.inputs) as (root, markers),
+        ProcessPoolExecutor(max_workers=args.jobs) as pool,
+    ):
+        tasks = [(root, j) for j in range(len(markers))]
+        fits = list(pool.map(screen_marker, tasks))
+    summarize(fits, args.out)
 
 
 if __name__ == "__main__":

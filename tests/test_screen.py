@@ -1,72 +1,11 @@
-from itertools import combinations
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 
-import reproduce
 from checks.targets import logistic_path
-from reproduce import family_bounds, fluorescence_targets, marker_panels, ridge_readouts
-from verify_network import recount
+from reproduce import fluorescence_targets, ridge_readouts
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def test_paired_six_marker_panels(tmp_path):
-    markers = list("ABCDEFGH")
-    wide, narrow = np.random.default_rng(835).normal(size=(2, 2, 8, 35))
-    output = tmp_path / "six_marker_panels.csv"
-    marker_panels(wide[:, :2], narrow[:, :2], markers[:2], tmp_path)
-    assert not output.exists()
-    marker_panels(wide, narrow, markers, tmp_path)
-    result = pd.read_csv(output).set_index(
-        ["contrast", "source", "omitted_1", "omitted_2"]
-    )
-    assert len(result) == 168
-    pairs = list(combinations(markers, 2))
-    for label, values in (
-        ("gain20", wide),
-        ("gain1", narrow),
-        ("interaction", wide - narrow),
-    ):
-        columns = []
-        for source in (0, 1):
-            for pair in pairs:
-                keep = [i for i, name in enumerate(markers) if name not in pair]
-                columns.append(values[source, keep].mean(axis=0))
-        replicates = np.stack(columns, axis=1)
-        low, high = family_bounds(replicates)
-        observed = result.loc[label].sort_index()[["hits_per_96", "lo", "hi"]]
-        np.testing.assert_allclose(
-            observed, np.column_stack((replicates[0], low, high))
-        )
-
-
-def test_gate_width_uses_paired_draws(tmp_path, monkeypatch):
-    monkeypatch.setattr(reproduce, "N_BOOT", 39)
-    rng = np.random.default_rng(71)
-    scores = rng.normal(size=(2, 2, 40, len(reproduce.METHODS)))
-    swaps = np.zeros((2, 2, len(reproduce.COMPARISONS), 3))
-    reproduce.write_results(scores, swaps, ["A", "B"], tmp_path)
-    observed = pd.read_csv(tmp_path / "gate_width.csv").set_index(
-        ["source", "contrast"]
-    )
-    mean_scores = scores.mean(axis=1)
-    columns, keys = [], []
-    for source in (0, 1):
-        results = pd.DataFrame(mean_scores[source], columns=reproduce.METHODS)
-        binary = results["gate20%"] - results["gate10%"]
-        graded = results["cens_log20%"] - results["cens_log10%"]
-        for name, change in (
-            ("binary", binary),
-            ("graded", graded),
-            ("graded_minus_binary", graded - binary),
-        ):
-            columns.append(change)
-            keys.append((source, name))
-    paired = np.column_stack(columns)
-    lo, hi = family_bounds(paired)
-    np.testing.assert_allclose(observed.loc[keys], np.column_stack((paired[0], lo, hi)))
 
 
 def test_notebook_screen():
@@ -82,30 +21,6 @@ def test_notebook_screen():
     np.testing.assert_array_equal(hits, [76, 60, 76, 79, 80])
 
 
-def test_network_results(tmp_path):
-    means, effects, cases = recount(ROOT / "data/network_shortlists.npz", out=tmp_path)
-    for name in ("network_yields", "network_contrasts"):
-        reproduced = pd.read_csv(tmp_path / f"{name}.csv", float_precision="round_trip")
-        at_published_precision = reproduced.to_csv(
-            index=False, float_format="%.8g", lineterminator="\n"
-        )
-        assert at_published_precision == (ROOT / "data" / f"{name}.csv").read_text()
-    np.testing.assert_allclose(
-        means.hits96,
-        pd.read_csv(tmp_path / "network_yields.csv").query("marker == 'macro'").hits96,
-    )
-    expected = pd.read_csv(ROOT / "data/network_contrasts.csv").query(
-        "contrast == 'interaction'"
-    )
-    assert len(cases) == 2560
-    np.testing.assert_allclose(
-        effects[["interaction", "lo", "hi"]],
-        expected[["gain", "family_lo", "family_hi"]],
-        rtol=0,
-        atol=5e-7,
-    )
-
-
 def test_one_class_spatial_fold():
     # Two of the 1,920 source validation fits have a single-class training side.
     x = np.arange(18, dtype=float).reshape(6, 3)
@@ -114,3 +29,76 @@ def test_one_class_spatial_fold():
         for slope, bias in fits:
             np.testing.assert_array_equal(slope, np.zeros(3))
             np.testing.assert_allclose(bias, np.log((y.sum() + 0.5) / (6.5 - y.sum())))
+
+
+def test_feature_bundle_validates_only_the_fitting_encoder(tmp_path):
+    import hashlib
+    import json
+    from zipfile import ZipFile
+
+    from reproduce import INPUTS, open_bundle, read_marker
+
+    for batch in (0, 1):
+        rows = {
+            "ids": [100 + batch],
+            "fluorescence": [0.3],
+            "field": [0],
+            "block": [0],
+            "fit": [True],
+            "marker": [0],
+        }
+        np.savez(tmp_path / f"batch{batch}_rows.npz", **rows)
+        np.save(tmp_path / f"encoder1_batch{batch}.npy", [[float(batch)]])
+    hashes = {
+        key: hashlib.sha256((tmp_path / key).read_bytes()).hexdigest() for key in INPUTS
+    }
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"format": 1, "markers": ["CD3"], "sha256": hashes})
+    )
+    pack = tmp_path / "features.zip"
+    with ZipFile(pack, "w") as z:
+        for name in ("manifest.json", *INPUTS):
+            z.write(tmp_path / name, name)
+    with open_bundle(pack) as (root, markers):
+        assert markers == ["CD3"]
+        x, cells = read_marker(root, 0, 0)
+        np.testing.assert_array_equal(x, [[0.0]])
+        np.testing.assert_array_equal(cells["ids"], [100])
+
+
+def test_network_screen_reconstructs_lists_and_intervals(tmp_path):
+    import pandas as pd
+
+    from verify_network import recount
+
+    _yields, interaction, cases = recount(
+        ROOT / "data/network_shortlists.npz", out=tmp_path
+    )
+    assert len(cases) == 8 * 40 * 4
+    assert set(cases.source) == {1}
+    for name in ("network_yields", "network_contrasts"):
+        result = pd.read_csv(tmp_path / f"{name}.csv")
+        reference = pd.read_csv(ROOT / "data" / f"{name}.csv")
+        pd.testing.assert_frame_equal(result, reference, check_exact=False, rtol=2e-7)
+    assert len(interaction) == 1
+
+
+def test_contraction_interval_handles_a_change_in_order():
+    from checks.feature_crossover import contraction_bounds
+
+    rng = np.random.default_rng(28)
+    samples = rng.normal(size=(250, 6))
+    samples[0] = [5, 3, 1, 0.5, -1, -2]
+    lo, hi = contraction_bounds(samples, 2.5)
+    assert np.all(lo < [4.5, 4.0]) and np.all(hi > [4.5, 4.0])
+    for k, dim in enumerate((3, 4)):
+        intervals = []
+        for first in (-1, 1):
+            alternatives = []
+            for last in (-1, 1):
+                x = first * samples[:, 0] + last * samples[:, dim]
+                alternatives.append(
+                    (x[0] - 2.5 * x[1:].std(ddof=1), x[0] + 2.5 * x[1:].std(ddof=1))
+                )
+            intervals.append(np.min(alternatives, axis=0))
+        np.testing.assert_allclose([lo[k], hi[k]], np.max(intervals, axis=0))

@@ -109,7 +109,7 @@ def score(model, images, tags):
     return result
 
 
-def run(inputs, out, sources, draws, methods, encoders=None):
+def run(inputs, out, draws, methods, encoders=None):
     manifest = json.loads((inputs / "manifest.json").read_text())
     if manifest["format"] != 1:
         raise ValueError("Unsupported image bundle")
@@ -118,63 +118,62 @@ def run(inputs, out, sources, draws, methods, encoders=None):
             if hashlib.file_digest(f, "sha256").hexdigest() != expected:
                 raise ValueError(f"Input checksum failed for {name}")
     out.mkdir(parents=True, exist_ok=True)
-    for b in sources:
-        name = f"encoder{b}.pt"
-        checkpoint = (encoders or inputs) / name
-        original = manifest["sha256"][name]
-        encoder_hash = original
-        if encoders is not None:
-            with checkpoint.open("rb") as f:
-                encoder_hash = hashlib.file_digest(f, "sha256").hexdigest()
-        for saved in out.glob(f"b{b}_d*_*.npz"):
-            with np.load(saved) as prior:
-                trained_from = str(prior.get("encoder_sha256", original))
-                if trained_from != encoder_hash:
-                    raise ValueError(
-                        f"{saved} uses a different encoder. Use a separate --out directory."
-                    )
-        with np.load(inputs / f"batch{b}_rows.npz") as bank:
-            source = dict(bank)
-        with np.load(inputs / f"batch{1 - b}_rows.npz") as bank:
-            candidate_ids, candidate_markers = bank["ids"], bank["marker"]
-        source_images = np.load(inputs / f"batch{b}_images.npy", mmap_mode="r")
-        test_images = np.load(inputs / f"batch{1 - b}_images.npy", mmap_mode="r")
-        for draw in draws:
-            seed = int(SEEDS[draw])
-            ix, target, counts = training_sample(source, seed)
-            images = torch.from_numpy(source_images[ix]).to("cuda")
-            for method in methods:
-                path = out / f"b{b}_d{draw:02}_{method}.npz"
-                if path.exists():
-                    with np.load(path) as prior:
-                        np.testing.assert_array_equal(prior["ids"], candidate_ids)
-                        saved_scores = prior["scores"]
-                        if (
-                            prior["seed"].item() != seed
-                            or saved_scores.shape != candidate_ids.shape
-                            or not np.isfinite(saved_scores).all()
-                        ):
-                            raise ValueError(f"Invalid saved fit in {path}")
-                    continue
-                net = train(
-                    checkpoint,
-                    47021 + 733 * b + seed,
-                    images,
-                    source["marker"][ix],
-                    target[:, METHODS.index(method)],
-                    counts,
+    name = "encoder1.pt"
+    checkpoint = (encoders or inputs) / name
+    original = manifest["sha256"][name]
+    encoder_hash = original
+    if encoders is not None:
+        with checkpoint.open("rb") as f:
+            encoder_hash = hashlib.file_digest(f, "sha256").hexdigest()
+    for saved in out.glob("b1_d*_*.npz"):
+        with np.load(saved) as prior:
+            trained_from = str(prior.get("encoder_sha256", original))
+            if trained_from != encoder_hash:
+                raise ValueError(
+                    f"{saved} uses a different encoder. Use a separate --out directory."
                 )
-                scores = score(net, test_images, candidate_markers)
-                tmp = path.with_name(f".{path.stem}.{os.getpid()}.npz")
-                np.savez_compressed(
-                    tmp,
-                    ids=candidate_ids,
-                    scores=scores,
-                    seed=seed,
-                    encoder_sha256=encoder_hash,
-                )
-                tmp.replace(path)
-                print(f"Source {b}, draw {draw}, {method}", flush=True)
+    with np.load(inputs / "batch1_rows.npz") as bank:
+        source = dict(bank)
+    with np.load(inputs / "batch0_rows.npz") as bank:
+        candidate_ids, candidate_markers = bank["ids"], bank["marker"]
+    source_images = np.load(inputs / "batch1_images.npy", mmap_mode="r")
+    test_images = np.load(inputs / "batch0_images.npy", mmap_mode="r")
+    for draw in draws:
+        seed = int(SEEDS[draw])
+        ix, target, counts = training_sample(source, seed)
+        images = torch.from_numpy(source_images[ix]).to("cuda")
+        for method in methods:
+            path = out / f"b1_d{draw:02}_{method}.npz"
+            if path.exists():
+                with np.load(path) as prior:
+                    np.testing.assert_array_equal(prior["ids"], candidate_ids)
+                    saved_scores = prior["scores"]
+                    if (
+                        prior["seed"].item() != seed
+                        or saved_scores.shape != candidate_ids.shape
+                        or not np.isfinite(saved_scores).all()
+                    ):
+                        raise ValueError(f"Invalid saved fit in {path}")
+                continue
+            net = train(
+                checkpoint,
+                47754 + seed,
+                images,
+                source["marker"][ix],
+                target[:, METHODS.index(method)],
+                counts,
+            )
+            scores = score(net, test_images, candidate_markers)
+            tmp = path.with_name(f".{path.stem}.{os.getpid()}.npz")
+            np.savez_compressed(
+                tmp,
+                ids=candidate_ids,
+                scores=scores,
+                seed=seed,
+                encoder_sha256=encoder_hash,
+            )
+            tmp.replace(path)
+            print(f"Source B, draw {draw}, {method}", flush=True)
 
 
 if __name__ == "__main__":
@@ -184,7 +183,6 @@ if __name__ == "__main__":
     cli.add_argument(
         "--encoders", type=Path, help="Directory of optional source checkpoints"
     )
-    cli.add_argument("--sources", type=int, choices=(0, 1), nargs="+", default=(0, 1))
     cli.add_argument(
         "--draws", type=int, choices=range(40), nargs="+", default=range(40)
     )
@@ -193,4 +191,4 @@ if __name__ == "__main__":
     torch.set_num_threads(2)
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
-    run(args.inputs, args.out, args.sources, args.draws, args.methods, args.encoders)
+    run(args.inputs, args.out, args.draws, args.methods, args.encoders)

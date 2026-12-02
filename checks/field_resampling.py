@@ -20,8 +20,8 @@ SEEDS = 50_000_000 + np.random.default_rng(20261201).choice(
 
 def screen_marker(task):
     root, marker, budget = task
-    train_x, train = read_marker(root, 1, 1, marker)
-    held_x, held = read_marker(root, 1, 0, marker)
+    train_x, train = read_marker(root, 1, marker)
+    held_x, held = read_marker(root, 0, marker)
     order = np.lexsort((held["ids"], -held["fluorescence"]))
     high = np.zeros(len(order), dtype=bool)
     high[order[: (len(order) + 9) // 10]] = True

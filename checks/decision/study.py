@@ -18,7 +18,6 @@ from checks.targets import logistic_readout
 from reproduce import (
     N_BOOT,
     SEEDS,
-    family_bounds,
     open_bundle,
     read_marker,
     ridge_readouts,
@@ -47,7 +46,7 @@ PROTOCOL = {
     "evaluation": "96 slots in full opposite marker pool; success upper measured tenth; IDs break ties",
     "budgets": list(BUDGETS),
     "source_draws": "40 pre-existing seed IDs shared across 64/256, one all-fields model",
-    "uncertainty": "1999 paired external block and source-draw bootstrap repetitions; equal marker weights; each budget's eight method-vs-control comparisons in one family",
+    "uncertainty": "1,999 paired resamples of source draws and screening-slide blocks; equal marker weights",
 }
 
 
@@ -79,12 +78,13 @@ def set_and_folds(tr, seed, j, budget):
 
 
 def source(job):
-    directory, root, b, j, budget = job
+    directory, root, j, budget = job
+    b = 1
     path = directory / "heads" / f"b{b}_a{j}_n{budget}.npz"
     if path.exists():
         return path.name, digest(path)
-    features, tr = read_marker(root, b, b, j)
-    with np.load(root / f"batch{1 - b}_rows.npz") as external:
+    features, tr = read_marker(root, 1, j)
+    with np.load(root / "batch0_rows.npz") as external:
         ntarget = int((external["marker"] == j).sum())
     masks = SEEDS if budget > 0 else [103]
     heads, diag, hashes = [], [], []
@@ -137,8 +137,9 @@ def source(job):
 
 
 def evaluate_job(job):
-    directory, root, b, j, budget = job
-    x, held = read_marker(root, b, 1 - b, j)
+    directory, root, j, budget = job
+    b = 1
+    x, held = read_marker(root, 0, j)
     ids, y, spatial = held["ids"], held["fluorescence"], held["block"]
     gkeys, g = np.unique(spatial, return_inverse=True)
     gold = np.lexsort((ids, -y)).astype(np.int32)
@@ -177,10 +178,9 @@ def run(inputs, directory, jobs):
     freeze(directory / "design.json", PROTOCOL)
     with open_bundle(inputs) as (root, markers):
         tasks = [
-            (directory, root, b, j, budget)
+            (directory, root, j, budget)
             for budget in BUDGETS
-            for b in range(2)
-            for j in range(8)
+            for j in range(len(markers))
         ]
         with ProcessPoolExecutor(jobs) as pool:
             hashes = dict(pool.map(source, tasks))
@@ -190,12 +190,12 @@ def run(inputs, directory, jobs):
         )
         for name, h in hashes.items():
             assert digest(directory / "heads" / name) == h
-        all_scores = np.zeros((3, 2, 8, N_BOOT + 1, len(METHODS)))
+        all_scores = np.zeros((len(BUDGETS), len(markers), N_BOOT + 1, len(METHODS)))
         rows = []
         with ProcessPoolExecutor(min(jobs, 4)) as pool:
-            for (b, j, budget), v, each in pool.map(evaluate_job, tasks):
-                all_scores[BUDGETS.index(budget), b, j] = v
-                rows.extend([(b, markers[j], budget, *r) for r in each])
+            for (_, j, budget), scores, individual in pool.map(evaluate_job, tasks):
+                all_scores[BUDGETS.index(budget), j] = scores
+                rows.extend((1, markers[j], budget, *r) for r in individual)
     cases = pd.DataFrame(
         rows,
         columns=[
@@ -216,41 +216,14 @@ def run(inputs, directory, jobs):
         ],
     )
     cases.to_csv(directory / "cases.csv", index=False)
-    macro = all_scores.mean(axis=2)
-    means = []
-    paired = []
-    for ib, budget in enumerate(BUDGETS):
-        diff = macro[ib, :, :, 0, None] - macro[ib, :, :, 1:5]
-        panel = diff.transpose(1, 0, 2).reshape(N_BOOT + 1, -1)
-        lo, hi = family_bounds(panel)
-        for b in range(2):
-            means.append((budget, b, *macro[ib, b, 0]))
-            for m, control in enumerate(METHODS[1:5]):
-                a = 4 * b + m
-                paired.append((budget, b, control, panel[0, a], lo[a], hi[a]))
-        init = (macro[ib, :, :, 0] - macro[ib, :, :, 5]).T
-        init_lo, init_hi = family_bounds(init)
-        for b in (0, 1):
-            paired.append(
-                (budget, b, "initializer", init[0, b], init_lo[b], init_hi[b])
-            )
-    pd.DataFrame(means, columns=["fields", "source", *METHODS]).to_csv(
-        directory / "means.csv", index=False
-    )
+    macro = all_scores.mean(axis=1)
     pd.DataFrame(
-        paired,
-        columns=["fields", "source", "control", "ramp_minus_control", "lo", "hi"],
-    ).to_csv(directory / "paired.csv", index=False)
-    gap = macro[:, :, :, 0] - macro[:, :, :, 4]
-    cross = (gap[-1] - gap[0]).T
-    lo, hi = family_bounds(cross)
-    pd.DataFrame(
-        {"source": [0, 1], "change_in_relative_gain": cross[0], "lo": lo, "hi": hi}
-    ).to_csv(directory / "range_by_budget.csv", index=False)
+        [(budget, 1, *macro[k, 0]) for k, budget in enumerate(BUDGETS)],
+        columns=["fields", "source", *METHODS],
+    ).to_csv(directory / "means.csv", index=False)
     np.savez_compressed(
         directory / "boot.npz", macro=macro, methods=METHODS, budgets=BUDGETS
     )
-    print(pd.read_csv(directory / "means.csv").round(2).to_string(index=False))
 
 
 def main():

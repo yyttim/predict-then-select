@@ -4,19 +4,17 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from checks.channels import plot_pairing
+import plot
 
 
-def test_pairing_curve_uses_only_the_selected_training_isolation(tmp_path, monkeypatch):
+def test_pairing_curve_matches_the_measured_and_weighted_yields(tmp_path, monkeypatch):
     table = (
         Path(__file__).resolve().parents[1] / "data/grade_channel/partial_pairing.csv"
     )
-    observed = pd.read_csv(table).query("source == 1")
+    observed = pd.read_csv(table)
     captured = []
-    monkeypatch.setattr(
-        plot_pairing, "save", lambda figure, *_: captured.append(figure)
-    )
-    plot_pairing.figure(table, tmp_path, source=1)
+    monkeypatch.setattr(plot, "save", lambda figure, *_: captured.append(figure))
+    plot.pairing_strength(table, tmp_path)
     (figure,) = captured
     try:
         for ax, gate in zip(figure.axes, (20, 1), strict=True):

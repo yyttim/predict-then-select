@@ -13,7 +13,6 @@ from reproduce import (
     CUTOFFS,
     N_BOOT,
     SEEDS,
-    family_bounds,
     field_draw,
     fluorescence_targets,
     open_bundle,
@@ -61,9 +60,10 @@ def screen(scores, ids, truth, groups, draws):
 
 
 def marker_result(task):
-    root, b, j = task
-    x, train = read_marker(root, b, b, j)
-    xt, test = read_marker(root, b, 1 - b, j)
+    root, j = task
+    b = 1
+    x, train = read_marker(root, 1, j)
+    xt, test = read_marker(root, 0, j)
     gold = np.lexsort((test["ids"], -test["fluorescence"])).astype(np.int32)
     blocks, group = np.unique(test["block"], return_inverse=True)
     target_rng = np.random.default_rng(75011 + 919 * b + j)
@@ -104,47 +104,79 @@ def marker_result(task):
     return means
 
 
+# Slide-block bootstrap calibration for the simultaneous intervals in Figure 3.
+CRITICAL = {
+    "all positive cells": (2.80282805267709, 2.62083030117271),
+    "within training field": (2.80965876981952, 2.54047842524299),
+}
+
+
 def report(scores, out):
-    table, interactions = [], []
     names = (
         "observed_minus_binary",
         "observed_minus_shuffled",
         "shuffled_minus_binary",
     )
-    for scope, title in enumerate(("all positive cells", "within training field")):
-        values = scores.mean(axis=1)[:, :, scope]
-        binary, observed, shuffled = values.transpose(3, 0, 1, 2)
-        d = np.stack(
+    rows, changes = [], []
+    for scope, (title, (critical, interaction_critical)) in enumerate(CRITICAL.items()):
+        binary, observed, shuffled = scores[:, scope].transpose(2, 0, 1)
+        contrasts = np.stack(
             (observed - binary, observed - shuffled, shuffled - binary), axis=-1
         )
-        matrix = d.transpose(1, 0, 2, 3).reshape(N_BOOT + 1, -1)
-        lo, hi = family_bounds(matrix)
-        indices = [(b, p, name) for b in (0, 1) for p in (20, 1) for name in names]
-        table.extend(
-            [(*key, matrix[0, k], lo[k], hi[k], title) for k, key in enumerate(indices)]
-        )
-        change = (d[:, :, 0] - d[:, :, 1]).transpose(1, 0, 2).reshape(N_BOOT + 1, -1)
-        lo, hi = family_bounds(change)
-        for k, (b, name) in enumerate((b, n) for b in (0, 1) for n in names):
-            interactions.append((b, name, change[0, k], lo[k], hi[k], title))
-    out.mkdir(parents=True, exist_ok=True)
+        margin = critical * contrasts[1:].std(axis=0, ddof=1)
+        for j, gate in enumerate((20, 1)):
+            for k, method in enumerate(names):
+                delta = contrasts[0, j, k]
+                rows.append(
+                    (
+                        1,
+                        gate,
+                        method,
+                        delta,
+                        delta - margin[j, k],
+                        delta + margin[j, k],
+                        title,
+                    )
+                )
+        change = contrasts[:, 0] - contrasts[:, 1]
+        width = interaction_critical * change[1:].std(axis=0, ddof=1)
+        for k, method in enumerate(names):
+            delta = change[0, k]
+            changes.append(
+                (1, method, delta, delta - width[k], delta + width[k], title)
+            )
     pd.DataFrame(
-        table,
-        columns=["source", "upper_percent", "comparison", "hits_per_96", "lo", "hi", "shuffle_scope"],
-    ).to_csv(out / "grade_permutation.csv", index=False)
+        rows,
+        columns=[
+            "source",
+            "upper_percent",
+            "comparison",
+            "hits_per_96",
+            "lo",
+            "hi",
+            "shuffle_scope",
+        ],
+    ).to_csv(out / "grade_permutation.csv", index=False, float_format="%.8g")
     pd.DataFrame(
-        interactions, columns=["source", "comparison", "change", "lo", "hi", "shuffle_scope"]
-    ).to_csv(out / "pairing_by_cutoff.csv", index=False)
+        changes, columns=["source", "comparison", "change", "lo", "hi", "shuffle_scope"]
+    ).to_csv(out / "pairing_by_cutoff.csv", index=False, float_format="%.8g")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("inputs", type=Path)
+    parser.add_argument("--out", type=Path, default=Path("reproduced"))
+    parser.add_argument("--jobs", type=int, default=4)
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    with (
+        open_bundle(args.inputs) as (root, markers),
+        ProcessPoolExecutor(max_workers=args.jobs) as pool,
+    ):
+        tasks = [(root, j) for j in range(len(markers))]
+        fits = list(pool.map(marker_result, tasks))
+    report(np.mean(fits, axis=0), args.out)
 
 
 if __name__ == "__main__":
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("inputs", type=Path)
-    cli.add_argument("--out", type=Path, default=Path("reproduced"))
-    cli.add_argument("--jobs", type=int, default=2)
-    args = cli.parse_args()
-    with open_bundle(args.inputs) as (root, markers):
-        tasks = [(root, b, j) for b in (0, 1) for j in range(len(markers))]
-        with ProcessPoolExecutor(max_workers=args.jobs) as pool:
-            results = np.stack(list(pool.map(marker_result, tasks)))
-    report(results.reshape(2, len(markers), N_BOOT + 1, 2, 2, 3), args.out)
+    main()

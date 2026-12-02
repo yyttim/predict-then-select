@@ -53,7 +53,7 @@ def planes(path, channels):
     return np.stack(images)
 
 
-def prepare(raw, source, out):
+def prepare(raw, out):
     metadata = json.loads((raw / "BSCCM_global_metadata.json").read_text())
     channels = [metadata["led_array"]["channel_names"].index(name) for name in CHANNELS]
     columns = [
@@ -66,10 +66,10 @@ def prepare(raw, source, out):
     ]
     with (raw / "BSCCM_index.csv").open("rb") as index_file:
         index = pd.read_csv(index_file, usecols=columns)
-    rows = index[(index.batch == source) & (index.antibodies == "all")].reset_index(
+    rows = index[(index.batch == 1) & (index.antibodies == "all")].reset_index(
         drop=True
     )
-    if len(rows) != (10210, 27074)[source] or not rows.global_index.is_unique:
+    if len(rows) != 27074 or not rows.global_index.is_unique:
         raise ValueError("Expected the complete 28 × 28 BSCCMNIST cocktail slides")
     blocks = spatial_blocks(rows)
     images = np.empty((len(rows), 4, 28, 28), np.uint8)
@@ -89,12 +89,12 @@ def prepare(raw, source, out):
             targets[i] = bands[:, inside].mean(1) - bands[:, ~inside].mean(1)
     out.mkdir(parents=True, exist_ok=True)
     np.savez(
-        out / f"batch{source}.npz",
+        out / "batch1.npz",
         ids=rows.global_index.to_numpy(),
         images=images,
         targets=targets,
         block=blocks,
-        source=source,
+        source=1,
     )
 
 
@@ -215,12 +215,13 @@ def fit_map(training):
 
 def fit(data, out, checkpoint, device):
     with np.load(data) as bank:
-        source = int(bank["source"])
+        if int(bank["source"]) != 1:
+            raise ValueError("Expected cocktail-stained training cells from B")
         images = normalize(bank["images"], device)
         targets, blocks = bank["targets"], bank["block"]
     eligible = blocks % 4 != 1
     training_y = targets[eligible].astype(np.float64)
-    if len(training_y) != (7727, 20178)[source] or not np.isfinite(training_y).all():
+    if len(training_y) != 20178 or not np.isfinite(training_y).all():
         raise ValueError(
             "Source cocktail training cells or fluorescence readings do not match"
         )
@@ -243,7 +244,7 @@ def fit(data, out, checkpoint, device):
         )
         del selected
         print(
-            f"Source {source}: selected epoch {epoch}, refitting on {eligible.sum()} cells",
+            f"Source B: selected epoch {epoch}, refitting on {eligible.sum()} cells",
             flush=True,
         )
         model, _, mu, sd = train_stage(
@@ -257,12 +258,12 @@ def fit(data, out, checkpoint, device):
                 "mu": mu.tolist(),
                 "sd": sd.tolist(),
             },
-            out / f"encoder{source}.pt",
+            out / "encoder1.pt",
         )
     mapping = fit_map(embeddings(model, images)[eligible])
-    np.savez_compressed(out / f"encoder{source}.npz", **mapping)
+    np.savez_compressed(out / "encoder1.npz", **mapping)
     print(
-        f"Saved source {source} feature map from {eligible.sum()} cocktail cells",
+        f"Saved source B feature map from {eligible.sum()} cocktail cells",
         flush=True,
     )
 
@@ -274,11 +275,10 @@ if __name__ == "__main__":
         "prepare", help="Read the original 28 × 28 BSCCMNIST cocktail slides"
     )
     prep.add_argument("raw", type=Path)
-    prep.add_argument("--source", type=int, choices=(0, 1), required=True)
     run = commands.add_parser(
         "fit", help="Train a source encoder and fit its feature map"
     )
-    run.add_argument("data", type=Path, help="Prepared batch0.npz or batch1.npz")
+    run.add_argument("data", type=Path, help="Prepared B cocktail cells (batch1.npz)")
     run.add_argument(
         "--checkpoint", type=Path, help="Skip training and fit a map for these weights"
     )
@@ -287,7 +287,7 @@ if __name__ == "__main__":
         command.add_argument("--out", type=Path, required=True)
     args = cli.parse_args()
     if args.command == "prepare":
-        prepare(args.raw, args.source, args.out)
+        prepare(args.raw, args.out)
     else:
         torch.set_num_threads(3)
         torch.backends.cuda.matmul.allow_tf32 = False

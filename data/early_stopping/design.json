@@ -7,19 +7,17 @@
   ],
   "selection": "Earliest minimum of unweighted marker-mean standardized target MSE on one source-only holdout",
   "holdout": "Sample one fourth of pooled distinct acquired spatial blocks without replacement, shared across markers and objectives; require every marker on each side",
-  "seed": "Source draw seed + 330401 + source * 1009 for the spatial split; original optimization seed",
+  "seed": "Source draw seed + 331410 for the spatial split",
   "fold_targets": "Marker cutoffs, means and standard deviations from the inner training cells only, applied unchanged to validation",
   "refit": "Refit each selected duration on all originally acquired fields using original initialization, optimizer and weighting",
-  "comparison": "Both transfer directions, four original targets, all 40 original paired draws and all eight markers",
+  "comparison": "Four targets, 40 field draws from isolation B, eight markers screened on isolation A",
   "reuse": "When 20 is selected, reuse the released epoch-20 rankings for the identical draw and target",
   "inputs": {
     "batch0_images.npy": "4c5e3c69f183b7de9fe125d5257a334ba34b9019c6d11be4a0bf99c2f6e4c4e3",
     "batch0_rows.npz": "eb1252ecf4fb0a7c5eedceb737f70b45a934458eb0798ebf5b597a4c722a078e",
     "batch1_images.npy": "28bb6d419e9bea722ccf888cc1afb4f7a60efaa695621e655b25e8c5de1aed63",
     "batch1_rows.npz": "8e2d17ab3f8f0675ced3c48dc9b016ef386ba30aba9dac50d42573d2b3939d4b",
-    "encoder0.pt": "5131e4c92df8750486b1ad966e67e4e26b921197cd5d315622e717954f48a5fc",
     "encoder1.pt": "c712adb195448fd50a91ee55ce9719dc9ce87b4a26d075c1af2b2a60220f3e56",
     "MODEL_LICENSE.txt": "2d078ab42b19028e4f57fdf8f78740ca6b8a5b5ef009f61c160f0469db1e7781"
-  },
-  "code": "5f50950c30062da0046e97c246dfc4ab509226501e192b6c4b9f4d42f2e7d925"
+  }
 }

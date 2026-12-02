@@ -1,6 +1,7 @@
 """Sweep the training gate while keeping the held top tenth and 96 places fixed."""
 
 import argparse
+import json
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -13,7 +14,6 @@ from checks.capacity import pool_cutoffs, ranked_precision
 from reproduce import (
     PENALTIES,
     SEEDS,
-    family_bounds,
     field_draw,
     open_bundle,
     paired_resamples,
@@ -83,9 +83,10 @@ def validation_precision(x, y, ids, blocks, folds, seed, source, marker, pool_si
 
 
 def screen(task):
-    root, source, marker, fields, width = task
-    x, train = read_marker(root, source, source, marker)
-    z, held = read_marker(root, source, 1 - source, marker)
+    root, marker, fields, width = task
+    source = 1
+    x, train = read_marker(root, 1, marker)
+    z, held = read_marker(root, 0, marker)
     x = np.ascontiguousarray(x[:, :width])
     z = np.ascontiguousarray(z[:, :width])
     full = fields < 0
@@ -130,259 +131,135 @@ def screen(task):
     return source, marker, np.array(source_precision), counts, weights
 
 
-def bounds(x):
-    lo, hi = family_bounds(x.reshape(len(x), -1))
-    return lo.reshape(x.shape[1:]), hi.reshape(x.shape[1:])
-
-
-def summarize(fits, fields, components, markers):
-    curves, comparisons, choices, draw_rows, counts_rows = [], [], [], [], []
+def summarize(fits, fields, width, markers):
+    fits = sorted(fits, key=lambda f: f[1])
+    precision = np.mean([f[2] for f in fits], axis=0)
+    per_draw = np.mean([f[3] for f in fits], axis=0, dtype=np.float64)
+    weights = fits[0][4]
+    hits = np.einsum("bd,dbc->bc", weights, per_draw)
     n = len(GATES)
-    idx = list(GATES).index(20)
-    by_source = []
-    validation = []
-    for s in (0, 1):
-        per_source = sorted([r for r in fits if r[0] == s], key=lambda r: r[1])
-        assert [r[1] for r in per_source] == list(range(len(markers)))
-        # Every marker in a source draw uses a single cutoff chosen across markers.
-        v = np.mean([r[2] for r in per_source], axis=0)
-        w = per_source[0][4]
-        h = np.mean([r[3] for r in per_source], axis=0, dtype=np.float64)
-        totals = np.einsum("bd,dbc->bc", w, h)
-        best = v.argmax(axis=1)
-        selected = h[np.arange(len(best)), :, n + best]
-        totals = np.column_stack((totals, np.einsum("bd,db->b", w, selected)))
-        by_source.append(totals)
-        validation.append(v.mean(0))
-        for i, choice in enumerate(best):
-            draw_rows.append(
-                (
-                    s,
-                    fields,
-                    components,
-                    103 if fields < 0 else int(SEEDS[i]),
-                    GATES[choice],
-                    v[i, choice],
-                    h[i, 0, n + choice],
-                    h[i, 0, n + idx],
-                )
-            )
-        for _, j, _, count, _ in per_source:
-            local = count[:, 0].mean(0)
-            for q, gate in enumerate(GATES):
-                counts_rows.append(
-                    (
-                        s,
-                        markers[j],
-                        fields,
-                        components,
-                        gate,
-                        local[q],
-                        local[n + q],
-                        local[-1],
-                    )
-                )
-    panel = np.stack(by_source, axis=1)
-    graded = panel[:, :, n : 2 * n]
-    binary = panel[:, :, :n]
-    raw = panel[:, :, -2]
-    reference = graded[:, :, idx : idx + 1]
-    for name, diff in (
-        ("graded_minus_20", graded - reference),
+    ref_index = list(GATES).index(20)
+    binary, graded, raw = hits[:, :n], hits[:, n : 2 * n], hits[:, -1]
+    reference = graded[:, ref_index]
+    curves = [
+        (
+            1,
+            fields,
+            width,
+            q,
+            binary[0, j],
+            graded[0, j],
+            raw[0],
+            precision[:, j].mean(),
+        )
+        for j, q in enumerate(GATES)
+    ]
+    settings = json.loads(
+        (
+            Path(__file__).resolve().parents[1] / "data/cutoff_critical_values.json"
+        ).read_text()
+    )[f"{fields}/{width}"]
+    contrasts = []
+    for label, diffs in (
+        ("graded_minus_20", graded - reference[:, None]),
         ("graded_minus_binary", graded - binary),
-        ("graded_minus_raw", graded - raw[:, :, None]),
+        ("graded_minus_raw", graded - raw[:, None]),
     ):
-        lower, upper = bounds(diff)
-        for s in (0, 1):
-            for k, q in enumerate(GATES):
-                comparisons.append(
-                    (
-                        s,
-                        fields,
-                        components,
-                        q,
-                        name,
-                        diff[0, s, k],
-                        lower[s, k],
-                        upper[s, k],
-                    )
-                )
-    selection_diff = panel[:, :, -1] - reference[:, :, 0]
-    lower, upper = bounds(selection_diff)
-    for s in (0, 1):
-        for k, q in enumerate(GATES):
-            curves.append(
+        margin = settings[label] * diffs[1:].std(0, ddof=1)
+        for j, q in enumerate(GATES):
+            contrasts.append(
                 (
-                    s,
+                    1,
                     fields,
-                    components,
+                    width,
                     q,
-                    binary[0, s, k],
-                    graded[0, s, k],
-                    raw[0, s],
-                    validation[s][k],
+                    label,
+                    diffs[0, j],
+                    diffs[0, j] - margin[j],
+                    diffs[0, j] + margin[j],
                 )
             )
-        choices.append(
-            (
-                s,
-                fields,
-                components,
-                panel[0, s, -1],
-                reference[0, s, 0],
-                selection_diff[0, s],
-                lower[s],
-                upper[s],
-            )
+    best = precision.argmax(axis=1)
+    chosen = per_draw[np.arange(len(best)), :, n + best]
+    selected = np.einsum("bd,db->b", weights, chosen)
+    gap = selected - reference
+    margin = settings["source_choice"] * gap[1:].std(ddof=1)
+    choices = [
+        (
+            1,
+            fields,
+            width,
+            selected[0],
+            reference[0],
+            gap[0],
+            gap[0] - margin,
+            gap[0] + margin,
         )
-    upper = bounds(graded - reference)[1]
-    grid_limits = []
-    for s in (0, 1):
-        achieved = graded[0, s]
-        best = GATES[np.isclose(achieved, achieved.max())]
-        grid_limits.append(
-            (
-                s,
-                fields,
-                components,
-                "|".join(map(str, best)),
-                achieved.max(),
-                reference[0, s, 0],
-                achieved.max() - reference[0, s, 0],
-                upper[s].max(),
-            )
+    ]
+    draw_rows = [
+        (
+            1,
+            fields,
+            width,
+            103 if fields < 0 else int(SEEDS[i]),
+            GATES[j],
+            precision[i, j],
+            chosen[i, 0],
+            per_draw[i, 0, n + ref_index],
         )
-    return curves, comparisons, choices, draw_rows, counts_rows, grid_limits
-
-
-def plot(table, directory, source=None):
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    frame = pd.read_csv(table)
-    frame = frame[(frame.fields == 64) & (frame.components == 128)]
-    sources = (0, 1) if source is None else (source,)
-    size = (7.4, 3.05) if source is None else (5.5, 2.48)
-    fig, axes = plt.subplots(1, len(sources), figsize=size, sharey=True, squeeze=False)
-    for ax, side in zip(axes[0], sources, strict=True):
-        arm = frame[frame.source == side].sort_values("upper_percent")
-        ax.axvline(20, color="#9ba6a4", linewidth=0.8, zorder=0)
-        ax.plot(
-            arm.upper_percent,
-            arm.graded_hits,
-            "o-",
-            color="#116872",
-            markersize=3.5,
-            linewidth=1.8,
-            label="Graded regression",
-        )
-        ax.plot(
-            arm.upper_percent,
-            arm.binary_hits,
-            "s-",
-            color="#ae654d",
-            markerfacecolor="white",
-            markersize=3.2,
-            linewidth=1.2,
-            label="Binary ridge",
-        )
-        ax.axhline(
-            arm.raw_hits.iloc[0],
-            color="#50585a",
-            linestyle="--",
-            linewidth=1.1,
-            label="Ordinary regression",
-        )
-        ax.set_xscale("log")
-        ax.set_xticks(
-            [1, 5, 10, 20, 50, 100], labels=["1", "5", "10", "20", "50", "100"]
-        )
-        ax.minorticks_off()
-        ax.set_ylim(7, 51)
-        ax.spines[["right", "top"]].set_visible(False)
-        ax.spines[["left", "bottom"]].set_color("#8e9695")
-        ax.tick_params(length=3, labelsize=9)
-        ax.grid(axis="y", color="#e4e8e7", linewidth=0.6)
-        ax.set_axisbelow(True)
-        if source is None:
-            ax.set_title(
-                ("A to B", "B to A")[side], loc="left", fontsize=11, fontweight="bold"
-            )
-        ax.set_xlabel("Upper fraction of training cells (%)", fontsize=9.5)
-    axes[0, 0].set_ylabel("Hits per 96 selections", fontsize=9.5)
-    handles, labels = axes[0, 0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncol=3, frameon=False, fontsize=9)
-    fig.subplots_adjust(left=0.105, right=0.975, bottom=0.21, top=0.79, wspace=0.15)
-    directory.mkdir(exist_ok=True, parents=True)
-    fig.savefig(directory / "graded-cutoff-sweep.pdf", metadata={"CreationDate": None})
-    fig.savefig(directory / "graded-cutoff-sweep.png", dpi=200)
-    plt.close(fig)
+        for i, j in enumerate(best)
+    ]
+    marker_rows = []
+    for _, j, _, count, _ in fits:
+        v = count[:, 0].mean(0)
+        for k, q in enumerate(GATES):
+            marker_rows.append((1, markers[j], fields, width, q, v[k], v[n + k], v[-1]))
+    ymax = graded[0].max()
+    gate = "|".join(map(str, GATES[np.isclose(graded[0], ymax)]))
+    delta = graded - reference[:, None]
+    upper = delta[0] + settings["graded_minus_20"] * delta[1:].std(0, ddof=1)
+    grid = [
+        (1, fields, width, gate, ymax, reference[0], ymax - reference[0], upper.max())
+    ]
+    return (curves, contrasts, choices, draw_rows, marker_rows, grid), hits
 
 
 def main():
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument(
-        "inputs", type=Path, help="Feature bundle, or result directory with --plot-only"
-    )
-    cli.add_argument("--out", type=Path, default=Path("grade-cutoff"))
-    cli.add_argument("--jobs", type=int, default=4)
-    cli.add_argument(
-        "--figures", type=Path, help="Write the 64-field PDF and PNG figure here"
-    )
-    cli.add_argument("--plot-only", action="store_true")
-    args = cli.parse_args()
-    if args.plot_only:
-        plot(args.inputs / "curves.csv", args.figures or Path("figures"))
-        return
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("inputs", type=Path)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--jobs", type=int, default=4)
+    args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    tables = {
-        "curves.csv": (
-            "source fields components upper_percent binary_hits graded_hits raw_hits source_precision",
-            [],
-        ),
-        "contrasts.csv": (
-            "source fields components upper_percent contrast estimate lo hi",
-            [],
-        ),
-        "selection.csv": (
-            "source fields components selected_hits fixed20_hits selected_minus_20 lo hi",
-            [],
-        ),
-        "selection_draws.csv": (
-            "source fields components seed selected_percent source_precision selected_hits fixed20_hits",
-            [],
-        ),
-        "markers.csv": (
-            "source marker fields components upper_percent binary_hits graded_hits raw_hits",
-            [],
-        ),
-        "grid_regret.csv": (
-            "source fields components best_grid_percent best_hits fixed20_hits best_minus_20 simultaneous_upper",
-            [],
-        ),
+    schema = {
+        "curves": "source fields components upper_percent binary_hits graded_hits raw_hits source_precision",
+        "contrasts": "source fields components upper_percent contrast estimate lo hi",
+        "selection": "source fields components selected_hits fixed20_hits selected_minus_20 lo hi",
+        "selection_draws": "source fields components seed selected_percent source_precision selected_hits fixed20_hits",
+        "markers": "source marker fields components upper_percent binary_hits graded_hits raw_hits",
+        "grid_regret": "source fields components best_grid_percent best_hits fixed20_hits best_minus_20 simultaneous_upper",
     }
+    tables = {k: [] for k in schema}
     with (
         open_bundle(args.inputs) as (root, markers),
-        ProcessPoolExecutor(max_workers=args.jobs) as pool,
+        ProcessPoolExecutor(args.jobs) as pool,
     ):
         for fields, width in SETTINGS:
-            tasks = [
-                (root, s, j, fields, width) for s in (0, 1) for j in range(len(markers))
-            ]
-            fits = list(pool.map(screen, tasks))
-            for (name, (columns, past)), rows in zip(
-                tables.items(), summarize(fits, fields, width, markers), strict=True
-            ):
-                past.extend(rows)
-                pd.DataFrame(past, columns=columns.split()).to_csv(
-                    args.out / name, index=False, float_format="%.8g"
-                )
-            del fits
-            print(f"Finished {fields} fields, {width} components", flush=True)
-    if args.figures:
-        plot(args.out / "curves.csv", args.figures)
+            tasks = [(root, j, fields, width) for j in range(len(markers))]
+            rows, hits = summarize(
+                list(pool.map(screen, tasks)), fields, width, markers
+            )
+            for dest, records in zip(tables.values(), rows, strict=True):
+                dest.extend(records)
+            np.savez_compressed(
+                args.out / f"resamples_{fields}_{width}.npz",
+                hits=hits,
+                upper_percent=GATES,
+            )
+    for name, rows in tables.items():
+        pd.DataFrame(rows, columns=schema[name].split()).to_csv(
+            args.out / f"{name}.csv", index=False, float_format="%.8g"
+        )
 
 
 if __name__ == "__main__":

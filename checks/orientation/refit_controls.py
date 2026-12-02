@@ -15,7 +15,6 @@ from checks.capacity import pool_cutoffs, ranked_precision
 from checks.listnet import loss as listnet_loss
 from checks.listnet import relevance_levels
 from checks.objective_families import targets
-from checks.orientation.controls import METHODS
 from checks.orientation.screen import fit as fit_ridge
 from checks.orientation.screen import validate, view_bank
 from checks.ranknet import PENALTIES as PAIR_PENALTIES
@@ -29,6 +28,8 @@ from reproduce import (
     open_bundle,
     paired_resamples,
 )
+
+METHODS = ("raw", "classify10", "ListNet", "RankNet", "Z20")
 
 
 def binary_loss(theta, x, y, penalty):
@@ -150,8 +151,8 @@ def classification_and_ranking(views, mean, y, folds):
 def refit_marker(task):
     root, features, marker_index, marker, budget = task
     with threadpool_limits(1):
-        views, mean, cells = view_bank(root, features, 1, 1, marker_index)
-        held_views, held_mean, held = view_bank(root, features, 1, 0, marker_index)
+        views, mean, cells = view_bank(root, features, 1, marker_index)
+        held_views, held_mean, held = view_bank(root, features, 0, marker_index)
         del held_views
         gold = np.lexsort((held["ids"], -held["fluorescence"]))
         ranks = np.argsort(gold)
