@@ -72,6 +72,15 @@ def contraction_bounds(gaps):
 
 def summarize(panel, out):
     out.mkdir(parents=True, exist_ok=True)
+    yields = [
+        (source, dimension, method, panel[0, source, d, m])
+        for source in range(2)
+        for d, dimension in enumerate(COMPONENTS)
+        for m, method in enumerate(METHODS[:5])
+    ]
+    pd.DataFrame(yields, columns=["source", "components", "method", "hits"]).to_csv(
+        out / "yields.csv", index=False, float_format="%.8g"
+    )
     raw = panel[..., METHODS.index("raw")]
     listnet = panel[..., METHODS.index("ListNet")]
     ordinal = panel[..., METHODS.index("ordinal_ridge")]

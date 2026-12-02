@@ -10,6 +10,7 @@ The [same-grade control](encoding_and_loss.csv) fits squared error to precisely 
 
 ## Tables and intervals
 
+- [All five conventional fits](yields.csv): absolute mean hits per 96 at each feature count and transfer direction.
 - [Six feature counts](curve.csv): absolute yields, ListNet minus raw regression, and simultaneous 95% intervals. The first interval family covers this pair at all six feature counts and both directions. The `all_pairs` family also covers all ten pairs among ordinary regression, hit classification, RankNet, RankSVM and ListNet.
 - [Gap contraction](gap_contraction.csv): the change in the absolute ListNet–raw difference between eight and either 64 or 96 components. For signed gaps a and b, |a| − |b| equals the maximum over s of the minimum over t of sa + tb, for s and t in {−1, +1}. We form simultaneous bounds on those linear contrasts, then apply the same maximum and minimum to the lower and upper bounds. The first family covers both directions and both comparisons. The expanded family additionally covers all ten conventional method pairs.
 - [Encoding and loss by dimension](encoding_and_loss.csv) and [change from eight to 128](encoding_and_loss_change.csv): intervals cover all three terms and both directions, also covering all six feature counts in the first table.
