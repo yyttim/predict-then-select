@@ -7,6 +7,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
 import numpy as np
 import pandas as pd
 
@@ -62,55 +63,50 @@ def screening_gap(tables, dest):
     precision = hits * PERCENT_PER_HIT
 
     x = np.log2(precision.index.to_numpy())
-    fig, ax = plt.subplots(figsize=(WIDTH, 3.12))
-    fig.subplots_adjust(left=0.103, right=0.974, top=0.75, bottom=0.16)
-    families = [
-        ("RankNet", RUST, "^", 4.4),
-        ("RankSVM", "#526995", "s", 3.1),
-        ("ListMLE", "#765c86", "D", 3.7),
-    ]
-    legend_groups = []
-    for suffix, title, style, anchor in [
-        ("", "Full order", "--", 0.12),
-        ("20", "Upper-tail order", "-", 0.39),
+    fig, (labels, ranks) = plt.subplots(1, 2, sharex=True, sharey=True, figsize=(WIDTH, 3.05))
+    fig.subplots_adjust(left=0.105, right=0.975, top=0.77, bottom=0.16, wspace=0.19)
+
+    for name, label, color, marker, style in [
+        ("Raw-intensity MSE", "Raw-intensity MSE", "#20272B", "o", "-"),
+        ("Four-grade MSE", "Four-grade MSE", "#8D7723", "P", "-"),
+        ("ListNet", "Four-grade ListNet", TEAL, "o", "-"),
+        ("Logistic classifier", "Logistic classifier", "#727B7F", "x", ":"),
     ]:
-        handles = []
+        for axis in ((labels, ranks) if name == "Raw-intensity MSE" else (labels,)):
+            axis.plot(x, precision[name], label=label, color=color, marker=marker, linestyle=style,
+                      markersize=3.1, lw=1.65 if name == "Raw-intensity MSE" else 1.2)
+
+    families = [("RankNet", RUST, "^", 4.7), ("RankSVM", "#526995", "s", 2.8), ("ListMLE", "#765c86", "D", 3.5)]
+    for suffix, style in [("", "--"), ("20", "-")]:
         for name, color, marker, size in families:
-            line, = ax.plot(
-                x, precision[name + suffix], label=name, color=color, linestyle=style,
-                marker=marker, markersize=size, lw=1.15,
-                markerfacecolor=color if suffix else "none",
-            )
-            handles.append(line)
-        legend_groups.append((title, handles, anchor))
+            ranks.plot(x, precision[name + suffix], label=name, color=color, linestyle=style,
+                       marker=marker, markersize=size, lw=1.12, markerfacecolor=color if suffix else "none")
 
-    handles = []
-    for name, label, color, marker, style, width in [
-        ("Raw-intensity MSE", "Raw-intensity MSE", "#20272B", "o", "-", 2.05),
-        ("ListNet", "ListNet (four grades)", TEAL, "o", "-", 1.5),
-        ("Four-grade MSE", "Four-grade MSE", "#8D7723", "P", "-", 1.5),
-        ("Logistic classifier", "Logistic classifier", "#727B7F", "x", ":", 1.3),
-    ]:
-        line, = ax.plot(
-            x, precision[name], label=label, color=color, linestyle=style,
-            marker=marker, markersize=3.5, lw=width,
-        )
-        handles.append(line)
-    legend_groups.append(("Other training targets", handles, 0.68))
-    for title, handles, anchor in legend_groups:
-        fig.legend(
-            handles=handles, title=title, loc="upper left", alignment="left",
-            bbox_to_anchor=(anchor, 0.99), borderaxespad=0, labelspacing=0.19,
-            title_fontsize=8.1, fontsize=7.5, handlelength=1.9, handletextpad=0.55,
-        )
+    for axis, title in [(labels, "Labels and loss"), (ranks, "Training order")]:
+        axis.set_title(title, loc="left", y=1.29, pad=0)
+        axis.set_xlim(x[0] - 0.11, x[-1] + 0.13)
+        axis.set_ylim(20, 60)
+        axis.set_yticks([20, 30, 40, 50, 60])
+        axis.set_xticks(x, labels=precision.index)
+        axis.tick_params(axis="x", labelsize=7.1, pad=2)
+        guide(axis, "y")
+    labels.set_ylabel("Mean Precision@96 (%)")
+    fig.supxlabel("Image components (log scale)", y=0.014, fontsize=8)
 
-    guide(ax, "y")
-    ax.set_xticks(x, precision.index)
-    ax.set_xlim(x[0] - 0.12, x[-1] + 0.12)
-    ax.set_ylim(5 * np.floor(precision.min().min() / 5), 5 * np.ceil(precision.max().max() / 5))
-    ax.yaxis.set_major_locator(plt.MaxNLocator(nbins=5, steps=[1, 2, 5, 10]))
-    ax.set_xlabel("Image components (log scale)")
-    ax.set_ylabel("Mean Precision@96 (%)")
+    labels.legend(loc="lower left", bbox_to_anchor=(-0.01, 1.04), ncol=2, frameon=False,
+                  fontsize=6.9, borderaxespad=0, handlelength=1.5, handletextpad=0.38, columnspacing=0.65)
+    family_keys = [Line2D([], [], ls="none", color=color, marker=marker, markersize=size, label=name)
+                   for name, color, marker, size in families]
+    family_key = ranks.legend(handles=family_keys, loc="lower left", bbox_to_anchor=(-0.01,1.13),
+                              ncol=3, frameon=False, fontsize=6.9, borderaxespad=0,
+                              handlelength=0.8, handletextpad=0.35, columnspacing=0.65)
+    ranks.add_artist(family_key)
+    order_keys = [Line2D([], [], color=GREY, ls=style, marker="o", markersize=3.0, lw=1,
+                         markerfacecolor=fill, label=name)
+                  for name, style, fill in [("Full order", "--", "none"), ("Upper-tail order", "-", GREY)]]
+    ranks.legend(handles=order_keys, loc="lower left", bbox_to_anchor=(-0.01,1.04),
+                 ncol=2, frameon=False, fontsize=6.9, borderaxespad=0,
+                 handlelength=1.6, handletextpad=0.4, columnspacing=0.95)
     save(fig, dest, "screening-gap")
 
 

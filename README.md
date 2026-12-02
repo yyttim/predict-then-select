@@ -2,7 +2,7 @@
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v16.4/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
+[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v16.5/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
 
 Which differences in fluorescence should an image model learn when only its top *k* cells can advance to a follow-up assay? We train on one BSCCMNIST preparation and use transmitted-light images to select 96 cells from each of eight marker slides in a second preparation. A hit is a cell in the brightest tenth of its slide by measured fluorescence. Precision@96 is the fraction of selected cells that are hits, averaged equally across the eight markers.
 
@@ -12,7 +12,7 @@ We first compare training objectives at six feature counts using all eligible tr
 2. **Where does the individual reading help?** At 64 fields and 128 features, keeping the log excess above the cutoff improved Precision@96 by 5.72 points over binary membership at the brightest 20% gate and reduced it by 4.87 points at the brightest 1% gate. Restoring each reading to its own cell after shuffling inside the gate gained 10.34 points at 20%. At 1% the change was −0.77 points (95% interval −2.90 to 1.36). [Matched gates](data/cutoff_curve.csv) · [Pairing experiment](data/grade_permutation.csv)
 3. **How much detail helps?** Binary membership in the brightest 20% yielded 42.00 hits per 96. Adding a second cutoff at the brightest 10% gave 45.51. Keeping the continuous log excess gave 47.49, compared with 45.70 for top-decile membership alone and 45.39 for raw fluorescence. The gain over raw regression was 2.10 hits (95% interval 0.97 to 3.23). [Two-cutoff comparison](data/graded_support/contrasts.csv) · [Paired baselines](data/baselines.csv)
 
-![Mean Precision@96 for ten readouts across six feature counts, using all eligible training fields](figures/paper/screening-gap.png)
+![Mean Precision@96 across six feature counts: training labels and loss on the left, full and upper-tail training order on the right, with raw-intensity MSE in both panels](figures/paper/screening-gap.png)
 
 ## Reproduce
 
