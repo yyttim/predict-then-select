@@ -78,7 +78,7 @@ def image_study(inputs, out, jobs):
     with open_bundle(inputs) as (root, markers), ProcessPoolExecutor(jobs) as pool:
         results = list(pool.map(image_marker, [(root, j) for j in range(len(markers))]))
     means = np.mean(results, axis=0)
-    records = [("B to A", q, *means[0, j]) for j, q in enumerate(FRACTIONS)]
+    records = [("held-out preparation", q, *means[0, j]) for j, q in enumerate(FRACTIONS)]
     pd.DataFrame(records, columns=["pool", "upper_percent", *TARGETS]).to_csv(
         out / "image_yields.csv", index=False
     )

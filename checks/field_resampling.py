@@ -1,4 +1,4 @@
-"""Repeat the ListNet and fluorescence regression comparison on fresh fields of B."""
+"""Repeat the ListNet and fluorescence regression comparison on fresh draws of training fields."""
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor

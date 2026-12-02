@@ -173,7 +173,7 @@ def run(inputs, out, draws, methods, encoders=None):
                 encoder_sha256=encoder_hash,
             )
             tmp.replace(path)
-            print(f"Source B, draw {draw}, {method}", flush=True)
+            print(f"Training draw {draw}, {method}", flush=True)
 
 
 if __name__ == "__main__":

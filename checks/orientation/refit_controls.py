@@ -1,4 +1,4 @@
-"""Refit the five published four-view controls on B and screen the cells of A."""
+"""Refit the five four-view controls and screen the held-out cells."""
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor

@@ -105,7 +105,7 @@ def screening_gap(tables, dest):
         ax.set_xlim(x[0] - 0.15, x[-1] + 0.14)
         guide(ax, "y")
     level.set_ylabel("Hits per 96")
-    level.set_title("B to A, all labeled fields", loc="left")
+    level.set_title("All labeled training fields", loc="left")
     level.set_ylim(18, max(60, values.max().max() + 1))
     level.set_yticks([20, 30, 40, 50, 60])
     gap.axhline(0, color=GREY, lw=0.85, linestyle="--")

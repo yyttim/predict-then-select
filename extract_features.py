@@ -75,8 +75,8 @@ def extract(inputs, out, encoders=None, maps=None):
                 "format": 1,
                 "markers": source["markers"],
                 "sha256": hashes,
-                "training_isolation": "B",
-                "screening_isolation": "A",
+                "training_source_id": 1,
+                "held_out_source_id": 0,
             },
             indent=2,
         )

@@ -20,7 +20,7 @@ DESIGN = {
     "seed": "Draw seed + 331410 for the source spatial split",
     "fold_targets": "Marker cutoffs, means and standard deviations from the inner training cells only, applied unchanged to validation",
     "refit": "Refit each selected duration on all originally acquired fields using original initialization, optimizer and weighting",
-    "comparison": "Four targets, 40 paired draws on B, eight marker slides in A",
+    "comparison": "Four targets, 40 paired draws of training fields, eight held-out marker slides",
     "reuse": "When 20 is selected, reuse the released epoch-20 rankings for the identical draw and target",
 }
 
@@ -233,7 +233,7 @@ def run(inputs, out, stage, draws):
                         scores=score,
                     )
             print(
-                f"{stage} B draw {draw:02} {method} epoch {chosen} "
+                f"{stage} draw {draw:02} {method} epoch {chosen} "
                 f"({time.perf_counter() - started:.1f}s)",
                 flush=True,
             )

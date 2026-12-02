@@ -44,7 +44,7 @@ def build_shortlists(inputs, scores, output):
                 encoder_hash = str(result.get("encoder_sha256", original))
                 if source_hash is not None and encoder_hash != source_hash:
                     raise ValueError(
-                        "Source B has scores from different starting encoders"
+                        "The training runs contain scores from different starting encoders"
                     )
                 source_hash = encoder_hash
                 np.testing.assert_array_equal(result["ids"], ids)

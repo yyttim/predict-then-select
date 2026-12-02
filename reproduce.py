@@ -62,7 +62,7 @@ def open_bundle(path):
 
 
 def read_marker(root, batch, marker):
-    """Read a marker slide using the feature map fitted on isolation B."""
+    """Read a marker slide using the feature map fitted on the training preparation."""
     with np.load(root / f"batch{batch}_rows.npz") as rows:
         take = rows["marker"] == marker
         data = {

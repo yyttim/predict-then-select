@@ -216,7 +216,7 @@ def fit_map(training):
 def fit(data, out, checkpoint, device):
     with np.load(data) as bank:
         if int(bank["source"]) != 1:
-            raise ValueError("Expected cocktail-stained training cells from B")
+            raise ValueError("Expected cocktail-stained cells from the training preparation")
         images = normalize(bank["images"], device)
         targets, blocks = bank["targets"], bank["block"]
     eligible = blocks % 4 != 1
@@ -244,7 +244,7 @@ def fit(data, out, checkpoint, device):
         )
         del selected
         print(
-            f"Source B: selected epoch {epoch}, refitting on {eligible.sum()} cells",
+            f"Epoch {epoch} selected; refitting on {eligible.sum()} training cells",
             flush=True,
         )
         model, _, mu, sd = train_stage(
@@ -263,7 +263,7 @@ def fit(data, out, checkpoint, device):
     mapping = fit_map(embeddings(model, images)[eligible])
     np.savez_compressed(out / "encoder1.npz", **mapping)
     print(
-        f"Saved source B feature map from {eligible.sum()} cocktail cells",
+        f"Saved feature map from {eligible.sum()} cocktail-stained training cells",
         flush=True,
     )
 
@@ -278,7 +278,7 @@ if __name__ == "__main__":
     run = commands.add_parser(
         "fit", help="Train a source encoder and fit its feature map"
     )
-    run.add_argument("data", type=Path, help="Prepared B cocktail cells (batch1.npz)")
+    run.add_argument("data", type=Path, help="Cocktail-stained cells from the training preparation (batch1.npz)")
     run.add_argument(
         "--checkpoint", type=Path, help="Skip training and fit a map for these weights"
     )

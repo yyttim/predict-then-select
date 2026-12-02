@@ -65,7 +65,7 @@ def recount(path, *, out=None):
             np.array_equal(data["sources"], [1])
             and np.array_equal(data["targets"], [0])
         ):
-            raise ValueError("Expected B-trained predictions on the marker slides of A")
+            raise ValueError("Expected scores from the training encoder on the held-out marker slides")
         if len(set(masks)) != len(masks) or methods != [
             "gate20%",
             "cens_log20%",

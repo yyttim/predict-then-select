@@ -10,7 +10,7 @@
   "seed": "Source draw seed + 331410 for the spatial split",
   "fold_targets": "Marker cutoffs, means and standard deviations from the inner training cells only, applied unchanged to validation",
   "refit": "Refit each selected duration on all originally acquired fields using original initialization, optimizer and weighting",
-  "comparison": "Four targets, 40 field draws from isolation B, eight markers screened on isolation A",
+  "comparison": "Four targets, 40 paired draws of training fields, eight held-out marker slides",
   "reuse": "When 20 is selected, reuse the released epoch-20 rankings for the identical draw and target",
   "inputs": {
     "batch0_images.npy": "4c5e3c69f183b7de9fe125d5257a334ba34b9019c6d11be4a0bf99c2f6e4c4e3",
