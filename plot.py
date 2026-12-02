@@ -1,4 +1,4 @@
-"""Rebuild the four report figures from the study tables."""
+"""Rebuild the three report figures from the study tables."""
 
 import argparse
 from pathlib import Path
@@ -209,47 +209,6 @@ def pairing(tables, dest):
     save(fig, dest, "pairing")
 
 
-def pairing_strength(table, output):
-    data = pd.read_csv(table)
-    curves = data.set_index(["upper_percent", "rho"])
-    fig, axes = plt.subplots(1, 2, figsize=(WIDTH, 2.45), sharex=True, sharey=True)
-    fig.subplots_adjust(left=0.128, right=0.985, bottom=0.24, top=0.77, wspace=0.13)
-    for ax, cutoff in zip(axes, (20, 1)):
-        arm = curves.loc[cutoff].sort_index()
-        ax.plot(
-            arm.index,
-            arm.mean_score_minus_binary * PERCENT_PER_HIT,
-            "o-",
-            color=TEAL,
-            label="Shrink grades on the correct cells",
-        )
-        ax.plot(
-            arm.index,
-            arm.partial_minus_binary * PERCENT_PER_HIT,
-            "s--",
-            color=RUST,
-            markerfacecolor="white",
-            label="Reassign some grades",
-        )
-        ax.axhline(0, color=GREY, lw=0.8)
-        ax.set_title(f"Upper {cutoff}% in training", loc="left", color=INK)
-        ax.set_xlim(-0.05, 1.05)
-        ax.set_xticks([0, 0.25, 0.5, 0.75, 1], ["0", ".25", ".50", ".75", "1"])
-        ax.set_ylim(-5.6, 6.6)
-        ax.set_yticks([-4, -2, 0, 2, 4, 6])
-        guide(ax, "y")
-    axes[0].set_ylabel("Gain in Precision@96 vs.\nbinary-target MSE (pp)")
-    fig.text(
-        0.54,
-        0.035,
-        "Fraction of the grade deviation retained in expectation, " + r"$\alpha$",
-        ha="center",
-    )
-    handles, labels = axes[0].get_legend_handles_labels()
-    legend(fig, handles, labels)
-    save(fig, output, "pairing-strength")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     root = Path(__file__).resolve().parent
@@ -285,7 +244,6 @@ def main():
     screening_gap(args.tables, args.figures)
     cutoff_sweep(args.tables / "grade_cutoff/curves.csv", args.figures)
     pairing(args.tables, args.figures)
-    pairing_strength(args.tables / "grade_channel/partial_pairing.csv", args.figures)
 
 
 if __name__ == "__main__":

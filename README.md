@@ -2,7 +2,7 @@
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v16.1/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
+[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v16.2/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
 
 Image-based selection can reserve unstained cells for a later assay. We train on one BSCCMNIST preparation and rank cells from eight marker slides in a second using transmitted light. Each slide contributes 96 nominees. Precision@96 is the fraction in the slide’s brightest tenth by fluorescence, averaged equally across markers.
 
@@ -10,13 +10,13 @@ Across five labeling budgets and two feature counts, mean squared error (MSE) on
 
 1. **Loss or label?** With all eligible fields and eight features, four-grade ListNet led raw-intensity MSE by 12.24 percentage points. Changing only the labels under MSE recovered 9.64 points. At 96 features, ListNet and raw-intensity MSE differed by one hit across eight slides despite exchanging 302 nominees. [Matched grades](data/feature_crossover/encoding_and_loss.csv) · [Shortlist exchanges](data/feature_crossover/shortlist_exchanges.csv) · [ListNet relevance scores](data/listnet_targets.csv)
 2. **Which readings matter?** At 64 labeled fields, fitting log excess above the 80th percentile improved Precision@96 over binary membership at all six feature counts (+3.47 to +5.72 points). Keeping log excess only above the top 1% cutoff hurt at every width (−5.10 to −2.60 points). At 128 features, shuffling the readings among the brightest 20% of cells cost 10.34 points. [Gate comparisons](data/feature_crossover/gate_by_features.csv) · [Pairing test](data/grade_permutation.csv)
-3. **Field-bootstrap screening.** At 16 fields, averaging log-excess MSE fits over 64 resamples of the training fields gave the highest mean Precision@96 (44.43%), or 2.83 more hits per 96 than raw-intensity MSE. Its gain over unbagged log excess was 0.63 points (simultaneous 95% interval −0.48 to 1.75). At full labeling, the precision-at-*k* ramp led the marker-specific fits at 60.42%. The comparison covers 73 marker-specific configurations and 12 using additional source information per budget. [All 85 configurations and paired intervals](data/orientation/readout_comparison.csv) · [Four-view ranking controls](data/orientation/ranking_controls.csv)
+3. **Screening yield.** In the four-view screen with 16 labeled fields per marker and 128 features, changing the target from raw fluorescence to upper-tail log excess raised mean Precision@96 from 41.48% to 43.80%, or 2.22 additional high-expressing cells per 96 selections. Averaging upper-tail fits over resampled fields gave 44.43%, a further 0.63 percentage points (simultaneous 95% interval −0.48 to 1.75). With all eligible fields, the precision-at-*k* ramp had the highest observed mean at 60.42%. [Matched readouts and paired intervals](data/orientation/readout_comparison.csv) · [Four-view ranking controls](data/orientation/ranking_controls.csv)
 
 ![Mean Precision@96 for ten readouts across six image feature counts, with raw-intensity MSE shown as a dark curve](figures/paper/screening-gap.png)
 
 ## Reproduce
 
-Regenerate the four paper figures from the included tables with Python 3.13:
+The three paper figures can be reproduced from the included tables with Python 3.13.
 
 ```sh
 python -m pip install -r requirements.txt
@@ -36,7 +36,6 @@ python -m checks.feature_rankers cell-screening-inputs.zip --out reproduced/feat
 python -m checks.gate_by_features cell-screening-inputs.zip --out reproduced/feature_crossover
 python -m checks.grade_cutoff cell-screening-inputs.zip --out reproduced/grade_cutoff
 python permute_grades.py cell-screening-inputs.zip --out reproduced
-python -m checks.channels.partial_pairing cell-screening-inputs.zip --out reproduced/grade_channel
 python plot.py reproduced reproduced/figures
 ```
 

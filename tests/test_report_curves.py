@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -101,24 +102,11 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
             plt.close(figure)
 
 
-def test_pairing_curve_matches_the_measured_and_weighted_yields(tmp_path, monkeypatch):
-    table = (
-        Path(__file__).resolve().parents[1] / "data/grade_channel/partial_pairing.csv"
-    )
-    observed = pd.read_csv(table)
-    captured = []
-    monkeypatch.setattr(plot, "save", lambda figure, *_: captured.append(figure))
-    plot.pairing_strength(table, tmp_path)
-    (figure,) = captured
-    try:
-        for ax, gate in zip(figure.axes, (20, 1), strict=True):
-            arm = observed[observed.upper_percent == gate].sort_values("rho")
-            weighted, reassigned, _ = ax.lines
-            np.testing.assert_allclose(
-                weighted.get_ydata(), arm.mean_score_minus_binary * (100 / 96)
-            )
-            np.testing.assert_allclose(
-                reassigned.get_ydata(), arm.partial_minus_binary * (100 / 96)
-            )
-    finally:
-        plt.close(figure)
+def test_plot_command_writes_the_three_paper_figures(tmp_path, monkeypatch):
+    tables = Path(__file__).resolve().parents[1] / "data"
+    monkeypatch.setattr(sys, "argv", ["plot.py", str(tables), str(tmp_path)])
+    plot.main()
+    figures = {"screening-gap", "graded-cutoff-sweep", "pairing"}
+    assert {path.name for path in tmp_path.iterdir()} == {
+        f"{figure}.{ext}" for figure in figures for ext in ("pdf", "png")
+    }
