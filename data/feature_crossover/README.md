@@ -24,3 +24,21 @@ Run from the repository root using the [screening input bundle](../../REPRODUCE.
 ```sh
 python -m checks.feature_crossover cell-screening-inputs.zip --out reproduced/feature-crossover --jobs 4
 ```
+
+## Other ranking losses
+
+The [ranking-loss curves](../../figures/ranker-feature-curves.pdf) use the same full training samples and the same held lists of candidates. RankNet and RankSVM compare individual cell pairs. Their upper-fifth variants tie the lower four fifths, so each ordered pair contains at least one high cell. [ListMLE](https://doi.org/10.1145/1390156.1390306) fits the probability of the observed fluorescence order under a Plackett–Luce model. The truncated ListMLE fit sums only the selection stages for the first fifth of the ranked training list. The remaining cells still compete in the denominators of those stages. ListNet uses the four ordered relevance levels from the main comparison.
+
+In B to A, all three upper-fifth variants and ListNet had a positive observed advantage over raw regression at eight components and a negative one at 128. The corresponding decreases in signed advantage were 7.50 [1.25, 13.75] for upper-fifth RankNet, 6.50 [0.41, 12.59] for upper-fifth RankSVM, 10.38 [3.99, 16.76] for upper-fifth ListMLE and 15.38 [9.00, 21.75] for ListNet. At eight components the individual gains of ListNet and truncated ListMLE had positive lower bounds over the full set of 84 ranker, feature-count and transfer comparisons. At 128 components the intervals of all four upper-range methods included zero. The full-order RankNet, RankSVM and ListMLE scores trailed raw regression at every tested dimension in both transfers. In A to B the four upper-range curves did not show a common crossover.
+
+The absolute advantage of upper-fifth ListMLE in B to A decreased from 6.75 to 0.25 at 64 features and 0.38 at 96 features. Only ListNet's absolute contraction at these two intermediate dimensions had lower confidence bounds above zero when calculated jointly over the entire seven-ranker family. A change in signed advantage across the two endpoints and a reduction in absolute separation at an intermediate feature count are distinct comparisons.
+
+The full ListMLE fit stops once all readings above the assay floor have been selected, since the remaining tied cells have no measured order. Across the two sources, 6.26% of training cells belonged to their marker's minimum-value group. Interior ties involved another 0.48%, with at most three cells per tied value. We break those ties using a fixed permutation of cell IDs. Reversing the tie key preserved all 96 nominees in the 128 tested low-budget and full-label fits of the two ListMLE variants at eight and 128 components.
+
+- [Yields and gaps](rank_losses.csv) cover seven variants, six feature counts and both directions simultaneously (84 contrasts versus ordinary regression).
+- [Changes from eight to 128](rank_loss_changes.csv) cover both transfers and all seven variants (14 contrasts).
+- [Absolute-gap contractions](rank_loss_contractions.csv) cover both transfers, seven variants and both 8-to-64 and 8-to-96 comparisons; intervals protect the selection of signs by bounding the linear contrasts jointly.
+
+```sh
+python -m checks.feature_rankers cell-screening-inputs.zip --out reproduced/feature-crossover --figures reproduced/figures --jobs 4
+```
