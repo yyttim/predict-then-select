@@ -41,17 +41,20 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
                 arm = rankers[rankers.ranker == name + suffix].sort_values("components")
                 line = lines[name, style]
                 np.testing.assert_allclose(line.get_xdata(), np.log2(arm.components))
-                np.testing.assert_allclose(line.get_ydata(), factor * arm.ranker_minus_raw)
+                np.testing.assert_allclose(line.get_ydata(), factor * arm.ranker_hits)
         listnet = rankers[rankers.ranker == "ListNet"].sort_values("components")
-        np.testing.assert_allclose(lines["ListNet (four grades)", "-"].get_ydata(), factor * listnet.ranker_minus_raw)
+        np.testing.assert_allclose(lines["ListNet (four grades)", "-"].get_ydata(), factor * listnet.ranker_hits)
         effects = pd.read_csv(tables / "feature_crossover/encoding_and_loss.csv")
         grades = effects[effects.contrast == "ordinal_ridge_minus_raw"].sort_values("components")
-        np.testing.assert_allclose(lines["Four-grade MSE", "-"].get_ydata(), factor * grades.hits)
         levels = pd.read_csv(tables / "feature_crossover/yields.csv").pivot(
             index="components", columns="method", values="hits"
         )
-        np.testing.assert_allclose(lines["Logistic classifier", ":"].get_ydata(), factor * (levels.classify10 - levels.raw))
-        np.testing.assert_array_equal(lines["Raw-intensity MSE", "-"].get_ydata(), [0, 0])
+        raw_line = lines["Raw-intensity MSE", "-"]
+        np.testing.assert_allclose(raw_line.get_xdata(), np.log2(levels.index))
+        np.testing.assert_allclose(raw_line.get_ydata(), factor * levels.raw)
+        np.testing.assert_allclose(lines["Logistic classifier", ":"].get_ydata(), factor * levels.classify10)
+        np.testing.assert_allclose(lines["Four-grade MSE", "-"].get_ydata() - raw_line.get_ydata(), factor * grades.hits)
+        assert len(axis.lines) == 10
 
         plot.cutoff_sweep(tables / "grade_cutoff/curves.csv", tmp_path)
         axis, feature_axis = rendered["graded-cutoff-sweep"].axes

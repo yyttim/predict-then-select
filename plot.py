@@ -46,23 +46,24 @@ def legend(fig, handles, labels):
 
 
 def screening_gap(tables, dest):
-    """Compare every readout with raw-intensity MSE on the same cells at each width."""
+    """Plot absolute shortlist precision for all readouts on the same cells at each width."""
     directory = tables / "feature_crossover"
     rankers = pd.read_csv(directory / "rank_losses.csv")
-    gains = rankers.pivot(index="components", columns="ranker", values="ranker_minus_raw")
+    hits = rankers.pivot(index="components", columns="ranker", values="ranker_hits")
 
     levels = pd.read_csv(directory / "yields.csv").pivot(
         index="components", columns="method", values="hits"
     )
     effects = pd.read_csv(directory / "encoding_and_loss.csv")
     grade_effect = effects[effects.contrast == "ordinal_ridge_minus_raw"].set_index("components")
-    gains["Four-grade MSE"] = grade_effect.hits
-    gains["Logistic classifier"] = levels.classify10 - levels.raw
-    gains *= PERCENT_PER_HIT
+    hits["Raw-intensity MSE"] = levels.raw
+    hits["Four-grade MSE"] = levels.raw + grade_effect.hits
+    hits["Logistic classifier"] = levels.classify10
+    precision = hits * PERCENT_PER_HIT
 
-    x = np.log2(gains.index.to_numpy())
+    x = np.log2(precision.index.to_numpy())
     fig, ax = plt.subplots(figsize=(WIDTH, 3.12))
-    fig.subplots_adjust(left=0.136, right=0.974, top=0.77, bottom=0.16)
+    fig.subplots_adjust(left=0.103, right=0.974, top=0.75, bottom=0.16)
     families = [
         ("RankNet", RUST, "^", 4.4),
         ("RankSVM", "#526995", "s", 3.1),
@@ -76,7 +77,7 @@ def screening_gap(tables, dest):
         handles = []
         for name, color, marker, size in families:
             line, = ax.plot(
-                x, gains[name + suffix], label=name, color=color, linestyle=style,
+                x, precision[name + suffix], label=name, color=color, linestyle=style,
                 marker=marker, markersize=size, lw=1.15,
                 markerfacecolor=color if suffix else "none",
             )
@@ -84,17 +85,18 @@ def screening_gap(tables, dest):
         legend_groups.append((title, handles, anchor))
 
     handles = []
-    for name, label, color, marker, style in [
-        ("ListNet", "ListNet (four grades)", TEAL, "o", "-"),
-        ("Four-grade MSE", "Four-grade MSE", INK, "P", "-"),
-        ("Logistic classifier", "Logistic classifier", "#727B7F", "x", ":"),
+    for name, label, color, marker, style, width in [
+        ("Raw-intensity MSE", "Raw-intensity MSE", "#20272B", "o", "-", 2.05),
+        ("ListNet", "ListNet (four grades)", TEAL, "o", "-", 1.5),
+        ("Four-grade MSE", "Four-grade MSE", "#8D7723", "P", "-", 1.5),
+        ("Logistic classifier", "Logistic classifier", "#727B7F", "x", ":", 1.3),
     ]:
         line, = ax.plot(
-            x, gains[name], label=label, color=color, linestyle=style,
-            marker=marker, markersize=3.4, lw=1.4,
+            x, precision[name], label=label, color=color, linestyle=style,
+            marker=marker, markersize=3.5, lw=width,
         )
         handles.append(line)
-    legend_groups.append(("Graded or binary labels", handles, 0.68))
+    legend_groups.append(("Other training targets", handles, 0.68))
     for title, handles, anchor in legend_groups:
         fig.legend(
             handles=handles, title=title, loc="upper left", alignment="left",
@@ -103,15 +105,12 @@ def screening_gap(tables, dest):
         )
 
     guide(ax, "y")
-    ax.axhline(0, color=GREY, lw=0.9, zorder=1, label="Raw-intensity MSE")
-    ax.annotate("Raw-intensity MSE", (x[0] + 0.08, 0), xytext=(0, 3),
-                textcoords="offset points", fontsize=7.1, color=GREY)
-    ax.set_xticks(x, gains.index)
+    ax.set_xticks(x, precision.index)
     ax.set_xlim(x[0] - 0.12, x[-1] + 0.12)
-    ax.set_ylim(min(-11.5, gains.min().min() - 1), max(13.5, gains.max().max() + 1))
-    ax.yaxis.set_major_locator(plt.MaxNLocator(nbins=7, steps=[1, 2, 4, 8, 10]))
+    ax.set_ylim(5 * np.floor(precision.min().min() / 5), 5 * np.ceil(precision.max().max() / 5))
+    ax.yaxis.set_major_locator(plt.MaxNLocator(nbins=5, steps=[1, 2, 5, 10]))
     ax.set_xlabel("Image components (log scale)")
-    ax.set_ylabel("Precision@96 gain over\nraw-intensity MSE (pp)")
+    ax.set_ylabel("Mean Precision@96 (%)")
     save(fig, dest, "screening-gap")
 
 
