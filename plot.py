@@ -1,4 +1,4 @@
-"""Rebuild the three report figures from the study tables."""
+"""Rebuild the two report figures from the study tables."""
 
 import argparse
 from pathlib import Path
@@ -43,75 +43,6 @@ def legend(fig, handles, labels):
         handletextpad=0.45,
         borderaxespad=0.18,
     )
-
-
-def screening_gap(tables, dest):
-    """Plot absolute shortlist precision for all readouts on the same cells at each width."""
-    directory = tables / "feature_crossover"
-    rankers = pd.read_csv(directory / "rank_losses.csv")
-    hits = rankers.pivot(index="components", columns="ranker", values="ranker_hits")
-
-    levels = pd.read_csv(directory / "yields.csv").pivot(
-        index="components", columns="method", values="hits"
-    )
-    effects = pd.read_csv(directory / "encoding_and_loss.csv")
-    grade_effect = effects[effects.contrast == "ordinal_ridge_minus_raw"].set_index("components")
-    hits["Raw-intensity MSE"] = levels.raw
-    hits["Four-grade MSE"] = levels.raw + grade_effect.hits
-    hits["Logistic classifier"] = levels.classify10
-    precision = hits * PERCENT_PER_HIT
-
-    x = np.log2(precision.index.to_numpy())
-    fig, ax = plt.subplots(figsize=(WIDTH, 3.12))
-    fig.subplots_adjust(left=0.103, right=0.974, top=0.75, bottom=0.16)
-    families = [
-        ("RankNet", RUST, "^", 4.4),
-        ("RankSVM", "#526995", "s", 3.1),
-        ("ListMLE", "#765c86", "D", 3.7),
-    ]
-    legend_groups = []
-    for suffix, title, style, anchor in [
-        ("", "Full order", "--", 0.12),
-        ("20", "Upper-tail order", "-", 0.39),
-    ]:
-        handles = []
-        for name, color, marker, size in families:
-            line, = ax.plot(
-                x, precision[name + suffix], label=name, color=color, linestyle=style,
-                marker=marker, markersize=size, lw=1.15,
-                markerfacecolor=color if suffix else "none",
-            )
-            handles.append(line)
-        legend_groups.append((title, handles, anchor))
-
-    handles = []
-    for name, label, color, marker, style, width in [
-        ("Raw-intensity MSE", "Raw-intensity MSE", "#20272B", "o", "-", 2.05),
-        ("ListNet", "ListNet (four grades)", TEAL, "o", "-", 1.5),
-        ("Four-grade MSE", "Four-grade MSE", "#8D7723", "P", "-", 1.5),
-        ("Logistic classifier", "Logistic classifier", "#727B7F", "x", ":", 1.3),
-    ]:
-        line, = ax.plot(
-            x, precision[name], label=label, color=color, linestyle=style,
-            marker=marker, markersize=3.5, lw=width,
-        )
-        handles.append(line)
-    legend_groups.append(("Other training targets", handles, 0.68))
-    for title, handles, anchor in legend_groups:
-        fig.legend(
-            handles=handles, title=title, loc="upper left", alignment="left",
-            bbox_to_anchor=(anchor, 0.99), borderaxespad=0, labelspacing=0.19,
-            title_fontsize=8.1, fontsize=7.5, handlelength=1.9, handletextpad=0.55,
-        )
-
-    guide(ax, "y")
-    ax.set_xticks(x, precision.index)
-    ax.set_xlim(x[0] - 0.12, x[-1] + 0.12)
-    ax.set_ylim(5 * np.floor(precision.min().min() / 5), 5 * np.ceil(precision.max().max() / 5))
-    ax.yaxis.set_major_locator(plt.MaxNLocator(nbins=5, steps=[1, 2, 5, 10]))
-    ax.set_xlabel("Image components (log scale)")
-    ax.set_ylabel("Mean Precision@96 (%)")
-    save(fig, dest, "screening-gap")
 
 
 def cutoff_sweep(table, dest):
@@ -241,7 +172,6 @@ def main():
             "pdf.fonttype": 42,
         }
     )
-    screening_gap(args.tables, args.figures)
     cutoff_sweep(args.tables / "grade_cutoff/curves.csv", args.figures)
     pairing(args.tables, args.figures)
 

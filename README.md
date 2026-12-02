@@ -1,22 +1,22 @@
-# Training Objectives for Image-Based Top-k Cell Selection
+# Fluorescence Targets for Image-Based Top-k Cell Selection
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v16.2/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
+[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v16.3/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
 
-Image-based selection can reserve unstained cells for a later assay. We train on one BSCCMNIST preparation and rank cells from eight marker slides in a second using transmitted light. Each slide contributes 96 nominees. Precision@96 is the fraction in the slide’s brightest tenth by fluorescence, averaged equally across markers.
+Which differences in fluorescence should an image model learn when only its top *k* cells can advance to a follow-up assay? We train on one BSCCMNIST preparation and use transmitted-light images to select 96 cells from each of eight marker slides in a second preparation. A hit is a cell in the brightest tenth of its slide by measured fluorescence. Precision@96 is the fraction of selected cells that are hits, averaged equally across the eight markers.
 
-Across five labeling budgets and two feature counts, mean squared error (MSE) on raw fluorescence gave higher whole-slide Spearman correlation, while upper-tail log-excess MSE selected more high-expressing cells on average in all ten comparisons. The upper-tail target keeps the log fluorescence excess among the brightest 20% of training cells and assigns zero below the cutoff. [Whole-slide and shortlist results](data/objective_families/microscopy_global.csv)
+Each primary fit uses 64 labeled training fields per marker, 128 fixed image features and ridge regression. At a given fluorescence cutoff, one target records binary membership. The other is zero below the cutoff and retains the log fluorescence excess above it. Both fits use every acquired training cell.
 
-1. **Loss or label?** With all eligible fields and eight features, four-grade ListNet led raw-intensity MSE by 12.24 percentage points. Changing only the labels under MSE recovered 9.64 points. At 96 features, ListNet and raw-intensity MSE differed by one hit across eight slides despite exchanging 302 nominees. [Matched grades](data/feature_crossover/encoding_and_loss.csv) · [Shortlist exchanges](data/feature_crossover/shortlist_exchanges.csv) · [ListNet relevance scores](data/listnet_targets.csv)
-2. **Which readings matter?** At 64 labeled fields, fitting log excess above the 80th percentile improved Precision@96 over binary membership at all six feature counts (+3.47 to +5.72 points). Keeping log excess only above the top 1% cutoff hurt at every width (−5.10 to −2.60 points). At 128 features, shuffling the readings among the brightest 20% of cells cost 10.34 points. [Gate comparisons](data/feature_crossover/gate_by_features.csv) · [Pairing test](data/grade_permutation.csv)
-3. **Screening yield.** In the four-view screen with 16 labeled fields per marker and 128 features, changing the target from raw fluorescence to upper-tail log excess raised mean Precision@96 from 41.48% to 43.80%, or 2.22 additional high-expressing cells per 96 selections. Averaging upper-tail fits over resampled fields gave 44.43%, a further 0.63 percentage points (simultaneous 95% interval −0.48 to 1.75). With all eligible fields, the precision-at-*k* ramp had the highest observed mean at 60.42%. [Matched readouts and paired intervals](data/orientation/readout_comparison.csv) · [Four-view ranking controls](data/orientation/ranking_controls.csv)
+1. **Where intensity helps.** Keeping the individual readings improved Precision@96 by 5.72 percentage points over binary membership when the gate covered the brightest 20% of training cells. At the top 1% gate, it reduced precision by 4.87 points. The effects had opposite signs at all six tested feature counts. [Matched gate results](data/cutoff_curve.csv) · [Feature counts](data/feature_crossover/gate_by_features.csv)
+2. **Why pairing matters.** Reassigning readings among the cells above a cutoff preserves both gate membership and the distribution of fluorescence. Putting the correct reading back on each cell raised precision by 10.34 points at the 20% gate (95% interval 8.41 to 12.26). At the 1% gate the change was −0.77 points (−2.90 to 1.36). [Paired and shuffled readings](data/grade_permutation.csv)
+3. **How much detail helps?** Binary membership in the brightest 20% yielded 42.00 hits per 96. Adding a second cutoff at the brightest 10% gave 45.51 hits. Keeping log excess gave 47.49 hits, compared with 45.70 for top-decile membership alone and 45.39 for raw fluorescence. The gain over raw regression was 2.10 hits (95% interval 0.97 to 3.23). [Two-cutoff comparisons](data/graded_support/contrasts.csv) · [Paired baselines](data/baselines.csv)
 
-![Mean Precision@96 for ten readouts across six image feature counts, with raw-intensity MSE shown as a dark curve](figures/paper/screening-gap.png)
+![Screening precision across training cutoffs and the effect of preserving fluorescence above the 20% and 1% cutoffs](figures/paper/graded-cutoff-sweep.png)
 
 ## Reproduce
 
-The three paper figures can be reproduced from the included tables with Python 3.13.
+Generate both paper figures from the included tables with Python 3.13.
 
 ```sh
 python -m pip install -r requirements.txt
@@ -24,52 +24,20 @@ python plot.py data reproduced/figures
 ```
 
 <details>
-<summary>Refit the models</summary>
+<summary>Refit the screening models</summary>
 
-Download [cell-screening-inputs.zip](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v15.2/cell-screening-inputs.zip) for source and candidate image features, marker intensities and field IDs.
+Download [cell-screening-inputs.zip](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v15.2/cell-screening-inputs.zip) for the source and candidate image features, fluorescence measurements and field IDs. These refits run on CPU.
 
 ```sh
 python reproduce.py cell-screening-inputs.zip --out reproduced/primary
-python -m checks.listwise_screen cell-screening-inputs.zip --out reproduced/objective_families
-python -m checks.feature_crossover cell-screening-inputs.zip --out reproduced/feature_crossover
-python -m checks.feature_rankers cell-screening-inputs.zip --out reproduced/feature_crossover
-python -m checks.gate_by_features cell-screening-inputs.zip --out reproduced/feature_crossover
 python -m checks.grade_cutoff cell-screening-inputs.zip --out reproduced/grade_cutoff
+python -m checks.gate_by_features cell-screening-inputs.zip --out reproduced/feature_crossover
 python permute_grades.py cell-screening-inputs.zip --out reproduced
+python -m checks.graded_support.study cell-screening-inputs.zip --out reproduced/graded_support
 python plot.py reproduced reproduced/figures
 ```
 
-The precision ramp and SPO+ refits use the optional solver below.
-
-```sh
-python -m pip install -r checks/decision/requirements.txt
-python -m checks.decision cell-screening-inputs.zip --out reproduced/decision
-python -m checks.decision.spo_budgets cell-screening-inputs.zip --out reproduced/decision
-```
-
-For the full four-orientation comparison, use the same solver, the [reflected image features](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v15.2/cell-screening-views.zip) and the [paired outcomes for the auxiliary readouts](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v16.1/alternate-readouts.zip). The refits run on CPU.
-
-```sh
-python -m zipfile -e cell-screening-views.zip views
-python -m checks.orientation.encodings cell-screening-inputs.zip views --out reproduced/encodings
-python -m checks.orientation.refit_controls cell-screening-inputs.zip views --out reproduced/controls
-python -m checks.orientation.rankers cell-screening-inputs.zip views --out reproduced/four_view_rankers
-python -m checks.listnet_targets cell-screening-inputs.zip --views views --out reproduced/listnet_targets
-python -m checks.orientation.gate_controls cell-screening-inputs.zip views --out reproduced/four_view_gates
-python -m checks.orientation.field_bootstrap cell-screening-inputs.zip views --out reproduced/field_bootstrap
-python -m checks.decision.four_view cell-screening-inputs.zip --views views --out reproduced/four_view_decision
-python -m checks.orientation.compare reproduced --alternatives alternate-readouts.zip --out reproduced/readout_comparison.csv
-```
-
-The ListNet refit accepts `--wide-grade-grid` to recheck the four-grade fit with a wider penalty grid.
-
-The [study release](https://github.com/yyttim/predict-then-select/releases/tag/screening-study-v15.2) also contains the image stacks, the encoder, its cocktail-stained training cells and the paired screening outcomes. With CUDA-enabled PyTorch, the image bundle can regenerate the feature tables:
-
-```sh
-python -m zipfile -e cell-screening-images.zip images
-python extract_features.py images --out reproduced/features
-python -m checks.orientation.encode images --out reproduced/views
-```
+The [study data and model assets](https://github.com/yyttim/predict-then-select/releases/tag/screening-study-v15.2) also include the cell images, encoder and feature projection. The [additional four-orientation benchmarks](data/orientation/readout_comparison.csv) compare regression, classification, ranking and direct decision losses separately.
 
 </details>
 
