@@ -32,18 +32,26 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
     factor = 100 / 96
     try:
         plot.screening_gap(tables, tmp_path)
-        left, right = rendered["screening-gap"].axes
-        yields = pd.read_csv(tables / "feature_crossover/yields.csv")
-        raw = yields[yields.method == "raw"].sort_values("components")
-        np.testing.assert_allclose(left.lines[0].get_ydata(), factor * raw.hits)
+        (axis,) = rendered["screening-gap"].axes
+        # Ranker names repeat in the two legend groups; the line style identifies the training range.
+        lines = {(line.get_label(), line.get_linestyle()): line for line in axis.lines}
+        rankers = pd.read_csv(tables / "feature_crossover/rank_losses.csv")
+        for suffix, style in (("", "--"), ("20", "-")):
+            for name in ("RankNet", "RankSVM", "ListMLE"):
+                arm = rankers[rankers.ranker == name + suffix].sort_values("components")
+                line = lines[name, style]
+                np.testing.assert_allclose(line.get_xdata(), np.log2(arm.components))
+                np.testing.assert_allclose(line.get_ydata(), factor * arm.ranker_minus_raw)
+        listnet = rankers[rankers.ranker == "ListNet"].sort_values("components")
+        np.testing.assert_allclose(lines["ListNet (four grades)", "-"].get_ydata(), factor * listnet.ranker_minus_raw)
         effects = pd.read_csv(tables / "feature_crossover/encoding_and_loss.csv")
-        contrasts = ["ordinal_ridge_minus_raw", "ListNet_minus_ordinal_ridge"]
-        for bars, size in zip(right.containers, (8, 128), strict=True):
-            expected = effects[effects.components == size].set_index("contrast").loc[contrasts]
-            means, _, (intervals,) = bars.lines
-            np.testing.assert_allclose(means.get_ydata(orig=False), factor * expected.hits)
-            limits = np.asarray(intervals.get_segments())[:, :, 1]
-            np.testing.assert_allclose(limits, factor * expected[["lo", "hi"]])
+        grades = effects[effects.contrast == "ordinal_ridge_minus_raw"].sort_values("components")
+        np.testing.assert_allclose(lines["Four-grade MSE", "-"].get_ydata(), factor * grades.hits)
+        levels = pd.read_csv(tables / "feature_crossover/yields.csv").pivot(
+            index="components", columns="method", values="hits"
+        )
+        np.testing.assert_allclose(lines["Logistic classifier", ":"].get_ydata(), factor * (levels.classify10 - levels.raw))
+        np.testing.assert_array_equal(lines["Raw-intensity MSE", "-"].get_ydata(), [0, 0])
 
         plot.cutoff_sweep(tables / "grade_cutoff/curves.csv", tmp_path)
         (axis,) = rendered["graded-cutoff-sweep"].axes

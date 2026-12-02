@@ -46,65 +46,72 @@ def legend(fig, handles, labels):
 
 
 def screening_gap(tables, dest):
-    """Compare feature counts at a fixed full-label budget and fixed list size."""
+    """Compare every readout with raw-intensity MSE on the same cells at each width."""
     directory = tables / "feature_crossover"
-    table = pd.read_csv(directory / "yields.csv")
-    values = (
-        table.pivot(index="components", columns="method", values="hits")
-        * PERCENT_PER_HIT
+    rankers = pd.read_csv(directory / "rank_losses.csv")
+    gains = rankers.pivot(index="components", columns="ranker", values="ranker_minus_raw")
+
+    levels = pd.read_csv(directory / "yields.csv").pivot(
+        index="components", columns="method", values="hits"
     )
-    contrasts = pd.read_csv(directory / "encoding_and_loss.csv")
-    contrasts = contrasts.set_index(["components", "contrast"])
-    contrasts = contrasts[["hits", "lo", "hi"]] * PERCENT_PER_HIT
-    x = np.log2(values.index.to_numpy())
-    fig, (level, gap) = plt.subplots(1, 2, figsize=(WIDTH, 2.45))
-    fig.subplots_adjust(left=0.083, right=0.984, top=0.71, bottom=0.24, wspace=0.31)
-    for method, label, color, marker, line in [
-        ("raw", "Raw-intensity MSE", INK, "D", "-"),
-        ("classify10", "Logistic classifier", "#526995", "s", "--"),
-        ("RankNet", "RankNet", RUST, "^", "-."),
-        ("ListNet", "ListNet", TEAL, "o", "-"),
+    effects = pd.read_csv(directory / "encoding_and_loss.csv")
+    grade_effect = effects[effects.contrast == "ordinal_ridge_minus_raw"].set_index("components")
+    gains["Four-grade MSE"] = grade_effect.hits
+    gains["Logistic classifier"] = levels.classify10 - levels.raw
+    gains *= PERCENT_PER_HIT
+
+    x = np.log2(gains.index.to_numpy())
+    fig, ax = plt.subplots(figsize=(WIDTH, 3.12))
+    fig.subplots_adjust(left=0.136, right=0.974, top=0.77, bottom=0.16)
+    families = [
+        ("RankNet", RUST, "^", 4.4),
+        ("RankSVM", "#526995", "s", 3.1),
+        ("ListMLE", "#765c86", "D", 3.7),
+    ]
+    legend_groups = []
+    for suffix, title, style, anchor in [
+        ("", "Full order", "--", 0.12),
+        ("20", "Upper-fifth order", "-", 0.39),
     ]:
-        level.plot(
-            x, values[method], marker=marker, color=color, linestyle=line,
-            label=label, markersize=3.2, lw=1.25,
-            markerfacecolor=color if method in ("raw", "ListNet") else "white",
+        handles = []
+        for name, color, marker, size in families:
+            line, = ax.plot(
+                x, gains[name + suffix], label=name, color=color, linestyle=style,
+                marker=marker, markersize=size, lw=1.15,
+                markerfacecolor=color if suffix else "none",
+            )
+            handles.append(line)
+        legend_groups.append((title, handles, anchor))
+
+    handles = []
+    for name, label, color, marker, style in [
+        ("ListNet", "ListNet (four grades)", TEAL, "o", "-"),
+        ("Four-grade MSE", "Four-grade MSE", INK, "P", "-"),
+        ("Logistic classifier", "Logistic classifier", "#727B7F", "x", ":"),
+    ]:
+        line, = ax.plot(
+            x, gains[name], label=label, color=color, linestyle=style,
+            marker=marker, markersize=3.4, lw=1.4,
         )
-    level.legend(
-        loc="lower center", bbox_to_anchor=(0.5, 1.13), ncol=2, fontsize=6.9,
-        handlelength=1.35, columnspacing=0.8, handletextpad=0.4,
-    )
-    level.set_xticks(x, values.index)
-    level.tick_params(axis="x", labelsize=7)
-    level.set_xlim(x[0] - 0.15, x[-1] + 0.14)
-    guide(level, "y")
-    level.set_xlabel("Image components (log scale)")
-    level.set_ylabel("Precision@96 (%)")
-    level.set_title("All labeled training fields", loc="left")
-    level.set_ylim(18, max(60, values.max().max() + 1))
-    level.set_yticks([20, 30, 40, 50, 60])
-    changes = ["ordinal_ridge_minus_raw", "ListNet_minus_ordinal_ridge"]
-    for size, offset, marker, color in [(8, -0.10, "o", TEAL), (128, 0.10, "s", INK)]:
-        endpoints = contrasts.loc[size].loc[changes]
-        gap.errorbar(
-            np.arange(len(changes)) + offset, endpoints.hits,
-            yerr=[endpoints.hits - endpoints.lo, endpoints.hi - endpoints.hits],
-            fmt=marker, color=color, markerfacecolor=color if size == 8 else "white",
-            capsize=2.5, elinewidth=1, label=f"{size} components",
+        handles.append(line)
+    legend_groups.append(("Graded or binary labels", handles, 0.68))
+    for title, handles, anchor in legend_groups:
+        fig.legend(
+            handles=handles, title=title, loc="upper left", alignment="left",
+            bbox_to_anchor=(anchor, 0.99), borderaxespad=0, labelspacing=0.19,
+            title_fontsize=8.1, fontsize=7.5, handlelength=1.9, handletextpad=0.55,
         )
-    guide(gap, "y")
-    gap.axhline(0, color=GREY, lw=0.8, linestyle="--")
-    gap.legend(
-        loc="lower center", bbox_to_anchor=(0.5, 1.13), ncol=2, fontsize=6.9,
-        handlelength=1, columnspacing=1, handletextpad=0.4,
-    )
-    gap.set_xticks([0, 1], ["Raw → four grades\n(fixed MSE)", "MSE → ListNet\n(fixed grades)"])
-    gap.tick_params(axis="x", labelsize=7)
-    gap.set_xlim(-0.45, 1.45)
-    shown = contrasts.loc[([8, 128], changes), :]
-    gap.set_ylim(min(-11, shown.lo.min() - 1), max(17, shown.hi.max() + 1))
-    gap.yaxis.set_major_locator(plt.MaxNLocator(nbins=5, steps=[1, 2, 4, 8, 10]))
-    gap.set_title("Change in Precision@96 (pp)", loc="left")
+
+    guide(ax, "y")
+    ax.axhline(0, color=GREY, lw=0.9, zorder=1, label="Raw-intensity MSE")
+    ax.annotate("Raw-intensity MSE", (x[0] + 0.08, 0), xytext=(0, 3),
+                textcoords="offset points", fontsize=7.1, color=GREY)
+    ax.set_xticks(x, gains.index)
+    ax.set_xlim(x[0] - 0.12, x[-1] + 0.12)
+    ax.set_ylim(min(-11.5, gains.min().min() - 1), max(13.5, gains.max().max() + 1))
+    ax.yaxis.set_major_locator(plt.MaxNLocator(nbins=7, steps=[1, 2, 4, 8, 10]))
+    ax.set_xlabel("Image components (log scale)")
+    ax.set_ylabel("Precision@96 gain over\nraw-intensity MSE (pp)")
     save(fig, dest, "screening-gap")
 
 

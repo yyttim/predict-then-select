@@ -15,6 +15,7 @@ from checks.ranknet import fit_ranknet
 from checks.ranksvm import fit_ranksvm
 from reproduce import (
     PENALTIES,
+    family_bounds,
     field_draw,
     open_bundle,
     paired_resamples,
@@ -63,8 +64,36 @@ def scores_for_marker(task):
     return np.stack(results, axis=1)
 
 
+def training_range_contrasts(hits):
+    """Paired changes in Precision@96 from restricting the order to the upper fifth."""
+    rankers = ("RankNet", "RankSVM", "ListMLE")
+    methods = ("raw", *RANKERS)
+    gains = np.stack(
+        [
+            hits[..., methods.index(name + "20")] - hits[..., methods.index(name)]
+            for name in rankers
+        ],
+        axis=-1,
+    )
+    # One simultaneous family covers every ranker at every feature count.
+    gains_pp = gains.reshape(len(hits), -1) * (100 / 96)
+    lo, hi = family_bounds(gains_pp)
+    return pd.DataFrame(
+        {
+            "components": np.repeat(COMPONENTS, len(rankers)),
+            "ranker": np.tile(rankers, len(COMPONENTS)),
+            "upper_minus_full_pp": gains_pp[0],
+            "lo_pp": lo,
+            "hi_pp": hi,
+        }
+    )
+
+
 def summarize(fits, out):
     hits = np.mean(fits, axis=0)
+    training_range_contrasts(hits).to_csv(
+        out / "ranker_training_range.csv", index=False, float_format="%.8g"
+    )
     gaps = hits[..., 1:] - hits[..., :1]
     lo, hi = bounds(gaps, 3.488625084576038)
     rows = [

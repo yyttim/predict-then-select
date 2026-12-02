@@ -2,7 +2,7 @@
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v15.7/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
+[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v15.8/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
 
 Image-based selection can reserve unstained cells for a later assay. We train on one BSCCMNIST preparation and rank cells from eight marker slides in a second preparation using transmitted light. Each model selects its top *k* cells per slide. A cell is relevant if its measured fluorescence is in the slide’s brightest tenth. **Precision@k** is the fraction of the selected cells that are relevant. We use *k* = 96, corresponding to 96 follow-up places, and average precision equally across markers. Repeated draws vary the labeled training fields and reuse the same eight screening slides.
 
@@ -14,7 +14,9 @@ Across five labeling budgets and two feature counts, raw-intensity mean squared 
 
 Using the original image orientation, MSE on binary hit labels gave higher mean Precision@96 than either the precision-at-*k* ramp or SPO+ at 64 fields, 256 fields and full labeling. [Ramp comparison](data/decision_yields.csv) · [SPO+ comparison](data/decision_spo_budget_yields.csv)
 
-![Precision@96 across six feature counts and the separate effects of changing the training labels and the loss](figures/paper/screening-gap.png)
+With all eligible fields and eight features, retaining only the upper-fifth order raised mean Precision@96 by 11.07 points for RankNet and RankSVM and by 12.76 for ListMLE relative to their full-order fits. All three upper-fifth rankers led raw-intensity MSE at eight features and trailed it at 128. [Ranking comparisons](data/feature_crossover/rank_losses.csv) · [Within-ranker differences](data/feature_crossover/ranker_training_range.csv)
+
+![Nine readouts on one plot, showing gains in Precision@96 over raw-intensity MSE across six image feature counts](figures/paper/screening-gap.png)
 
 ## Reproduce
 
