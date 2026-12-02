@@ -2,19 +2,16 @@
   "64/128": {
     "graded_minus_20": 3.0405632053745557,
     "graded_minus_binary": 3.116552249076592,
-    "graded_minus_raw": 3.0571037000530796,
-    "source_choice": 2.2636597443563904
+    "graded_minus_raw": 3.0571037000530796
   },
   "-1/128": {
     "graded_minus_20": 3.103528066433243,
     "graded_minus_binary": 3.1631496329239557,
-    "graded_minus_raw": 3.1174526286051365,
-    "source_choice": 2.3179796370381816
+    "graded_minus_raw": 3.1174526286051365
   },
   "16/8": {
     "graded_minus_20": 2.9759444298936537,
     "graded_minus_binary": 3.035804928241904,
-    "graded_minus_raw": 2.988933403402645,
-    "source_choice": 2.2132970202200117
+    "graded_minus_raw": 2.988933403402645
   }
 }
