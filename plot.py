@@ -16,6 +16,7 @@ INK = "#29363B"
 GRID = "#E0E4E5"
 GREY = "#647077"
 WIDTH = 5.50
+PERCENT_PER_HIT = 100 / 96
 
 
 def save(fig, dest, name):
@@ -48,10 +49,14 @@ def screening_gap(tables, dest):
     """Compare feature counts at a fixed full-label budget and fixed list size."""
     directory = tables / "feature_crossover"
     table = pd.read_csv(directory / "yields.csv")
-    values = table.pivot(index="components", columns="method", values="hits")
+    values = (
+        table.pivot(index="components", columns="method", values="hits")
+        * PERCENT_PER_HIT
+    )
     rankers = pd.read_csv(directory / "rank_losses.csv")
-    gains = rankers.pivot(
-        index="components", columns="ranker", values="ranker_minus_raw"
+    gains = (
+        rankers.pivot(index="components", columns="ranker", values="ranker_minus_raw")
+        * PERCENT_PER_HIT
     )
     x = np.log2(values.index.to_numpy())
     fig, (level, gap) = plt.subplots(1, 2, figsize=(WIDTH, 2.45))
@@ -104,7 +109,7 @@ def screening_gap(tables, dest):
         ax.tick_params(axis="x", labelsize=7)
         ax.set_xlim(x[0] - 0.15, x[-1] + 0.14)
         guide(ax, "y")
-    level.set_ylabel("Hits per 96")
+    level.set_ylabel("Precision@96 (%)")
     level.set_title("All labeled training fields", loc="left")
     level.set_ylim(18, max(60, values.max().max() + 1))
     level.set_yticks([20, 30, 40, 50, 60])
@@ -114,7 +119,7 @@ def screening_gap(tables, dest):
         min(-5.2, displayed.min().min() - 0.4), max(13.8, displayed.max().max() + 0.4)
     )
     gap.set_yticks([-4, 0, 4, 8, 12])
-    gap.set_title("Gain over raw-intensity MSE", loc="left")
+    gap.set_title("Gain over raw-intensity MSE (pp)", loc="left")
     fig.text(0.54, 0.025, "Image components (log scale)", ha="center")
     save(fig, dest, "screening-gap")
 
@@ -126,7 +131,7 @@ def cutoff_sweep(table, dest):
     ax.axvline(20, color="#9ba6a4", linewidth=0.8, zorder=0)
     ax.plot(
         arm.upper_percent,
-        arm.graded_hits,
+        arm.graded_hits * PERCENT_PER_HIT,
         "o-",
         color="#116872",
         markersize=3.5,
@@ -135,7 +140,7 @@ def cutoff_sweep(table, dest):
     )
     ax.plot(
         arm.upper_percent,
-        arm.binary_hits,
+        arm.binary_hits * PERCENT_PER_HIT,
         "s-",
         color="#ae654d",
         markerfacecolor="white",
@@ -144,7 +149,7 @@ def cutoff_sweep(table, dest):
         label="Binary-target MSE",
     )
     ax.axhline(
-        arm.raw_hits.iloc[0],
+        arm.raw_hits.iloc[0] * PERCENT_PER_HIT,
         color="#50585a",
         linestyle="--",
         linewidth=1.1,
@@ -160,7 +165,7 @@ def cutoff_sweep(table, dest):
     ax.grid(axis="y", color="#e4e8e7", linewidth=0.6)
     ax.set_axisbelow(True)
     ax.set_xlabel("Upper fraction of training cells (%)", fontsize=9.5)
-    ax.set_ylabel("Hits per 96 selections", fontsize=9.5)
+    ax.set_ylabel("Precision@96 (%)", fontsize=9.5)
     handles, labels = ax.get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", ncol=3, frameon=False, fontsize=8.5)
     fig.subplots_adjust(left=0.105, right=0.975, bottom=0.21, top=0.79, wspace=0.15)
@@ -184,11 +189,12 @@ def pairing(tables, dest):
         arm = (
             frame[frame.upper_percent == gate].set_index("comparison").loc[comparisons]
         )
-        gain = arm.hits_per_96
+        gain = arm.hits_per_96 * PERCENT_PER_HIT
         ax.errorbar(
             gain,
             np.array([2, 1, 0]) + offset,
-            xerr=np.stack((gain - arm.lo, arm.hi - gain)),
+            xerr=np.stack((arm.hits_per_96 - arm.lo, arm.hi - arm.hits_per_96))
+            * PERCENT_PER_HIT,
             fmt=marker,
             color=color,
             markerfacecolor=fill,
@@ -197,7 +203,7 @@ def pairing(tables, dest):
             label=f"Upper {gate}%",
         )
     ax.set_ylim(-0.52, 2.52)
-    ax.set_xlim(-8.3, 12.7)
+    ax.set_xlim(-8.6, 13.2)
     ax.set_xticks([-8, -4, 0, 4, 8, 12])
     ax.axvline(0, color=GREY, lw=0.85)
     guide(ax, "x")
@@ -206,7 +212,7 @@ def pairing(tables, dest):
     ax.set_yticks(
         [2, 1, 0], ["Shuffled − membership", "Paired − shuffled", "Paired − membership"]
     )
-    fig.text(0.62, 0.022, "Change in hits per 96", ha="center")
+    fig.text(0.62, 0.022, "Change in Precision@96 (percentage points)", ha="center")
     legend(fig, *ax.get_legend_handles_labels())
     save(fig, dest, "pairing")
 
@@ -220,14 +226,14 @@ def pairing_strength(table, output):
         arm = curves.loc[cutoff].sort_index()
         ax.plot(
             arm.index,
-            arm.mean_score_minus_binary,
+            arm.mean_score_minus_binary * PERCENT_PER_HIT,
             "o-",
             color=TEAL,
             label="Shrink grades on the correct cells",
         )
         ax.plot(
             arm.index,
-            arm.partial_minus_binary,
+            arm.partial_minus_binary * PERCENT_PER_HIT,
             "s--",
             color=RUST,
             markerfacecolor="white",
@@ -240,7 +246,7 @@ def pairing_strength(table, output):
         ax.set_ylim(-5.6, 6.6)
         ax.set_yticks([-4, -2, 0, 2, 4, 6])
         guide(ax, "y")
-    axes[0].set_ylabel("Extra hits per 96 vs.\nbinary-target MSE")
+    axes[0].set_ylabel("Gain in Precision@96 vs.\nbinary-target MSE (pp)")
     fig.text(
         0.54,
         0.035,

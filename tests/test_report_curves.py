@@ -7,6 +7,62 @@ import pandas as pd
 import plot
 
 
+def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
+    tables = Path(__file__).resolve().parents[1] / "data"
+    rendered = {}
+    monkeypatch.setattr(
+        plot, "save", lambda fig, dest, name: rendered.update({name: fig})
+    )
+    factor = 100 / 96
+    try:
+        plot.screening_gap(tables, tmp_path)
+        left, right = rendered["screening-gap"].axes
+        yields = pd.read_csv(tables / "feature_crossover/yields.csv")
+        raw = yields[yields.method == "raw"].sort_values("components")
+        np.testing.assert_allclose(left.lines[0].get_ydata(), factor * raw.hits)
+        rankers = pd.read_csv(tables / "feature_crossover/rank_losses.csv")
+        listnet = rankers[rankers.ranker == "ListNet"].sort_values("components")
+        np.testing.assert_allclose(
+            right.lines[0].get_ydata(), factor * listnet.ranker_minus_raw
+        )
+
+        plot.cutoff_sweep(tables / "grade_cutoff/curves.csv", tmp_path)
+        (axis,) = rendered["graded-cutoff-sweep"].axes
+        cutoff = pd.read_csv(tables / "grade_cutoff/curves.csv")
+        arm = cutoff.query("fields == 64 and components == 128").sort_values(
+            "upper_percent"
+        )
+        for label, column in (
+            ("Log-excess MSE", "graded_hits"),
+            ("Binary-target MSE", "binary_hits"),
+        ):
+            line = next(line for line in axis.lines if line.get_label() == label)
+            np.testing.assert_allclose(line.get_ydata(), factor * arm[column])
+
+        plot.pairing(tables, tmp_path)
+        (axis,) = rendered["pairing"].axes
+        estimates = pd.read_csv(tables / "grade_permutation.csv")
+        order = [
+            "shuffled_minus_binary",
+            "observed_minus_shuffled",
+            "observed_minus_binary",
+        ]
+        for bars, gate in zip(axis.containers, (20, 1), strict=True):
+            arm = estimates.query(
+                "upper_percent == @gate and shuffle_scope == 'all positive cells'"
+            )
+            arm = arm.set_index("comparison").loc[order]
+            markers, _, (errors,) = bars.lines
+            np.testing.assert_allclose(
+                markers.get_xdata().astype(float), factor * arm.hits_per_96
+            )
+            endpoints = np.asarray(errors.get_segments())[:, :, 0]
+            np.testing.assert_allclose(endpoints, factor * arm[["lo", "hi"]])
+    finally:
+        for figure in rendered.values():
+            plt.close(figure)
+
+
 def test_pairing_curve_matches_the_measured_and_weighted_yields(tmp_path, monkeypatch):
     table = (
         Path(__file__).resolve().parents[1] / "data/grade_channel/partial_pairing.csv"
@@ -21,8 +77,10 @@ def test_pairing_curve_matches_the_measured_and_weighted_yields(tmp_path, monkey
             arm = observed[observed.upper_percent == gate].sort_values("rho")
             weighted, reassigned, _ = ax.lines
             np.testing.assert_allclose(
-                weighted.get_ydata(), arm.mean_score_minus_binary
+                weighted.get_ydata(), arm.mean_score_minus_binary * (100 / 96)
             )
-            np.testing.assert_allclose(reassigned.get_ydata(), arm.partial_minus_binary)
+            np.testing.assert_allclose(
+                reassigned.get_ydata(), arm.partial_minus_binary * (100 / 96)
+            )
     finally:
         plt.close(figure)

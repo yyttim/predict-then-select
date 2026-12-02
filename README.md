@@ -2,17 +2,17 @@
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v15.2/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
+[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v15.3/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
 
-Image-based selection can reserve unstained cells for a later assay. Which training objective recovers the most high-expressing cells in 96 follow-up places? We trained on one BSCCMNIST preparation and ranked cells on eight marker slides from a held-out preparation collected on a different date, using only transmitted-light images. Fluorescence identifies hits in each slide's brightest tenth.
+Image-based selection can reserve unstained cells for a later assay. We train on one BSCCMNIST preparation and rank cells from eight held-out marker slides using transmitted light. Each model selects its top *k* cells per slide. A cell is relevant if its measured fluorescence is in the slide’s brightest tenth. **Precision@k** is the fraction of the selected cells that are relevant. We use *k* = 96, corresponding to 96 follow-up places, and average precision equally across markers.
 
-At 16 labeled fields and eight image components, fitting mean squared error (MSE) to raw fluorescence gave higher whole-slide Spearman correlation than fitting upper-fifth log excess (0.298 vs. 0.253), yet fewer hits per 96 (30.48 vs. 37.82). [Matched outcomes](data/objective_families/microscopy_global.csv)
+At 16 labeled fields and eight image components, fitting mean squared error (MSE) to raw fluorescence gave a higher whole-slide rank correlation (Spearman’s ρ) than fitting upper-fifth log excess (0.298 vs. 0.253), but lower **Precision@96** (31.75% vs. 39.39%). [Matched outcomes](data/objective_families/microscopy_global.csv)
 
-1. **Loss or label?** At full labeling and eight features, ListNet gained 11.75 hits over raw-intensity MSE. Fitting MSE to ListNet's four grades recovered 9.25 of them. With 96 features the gap between ListNet and raw-intensity MSE fell to 0.125 hits. [Matched grades](data/feature_crossover/encoding_and_loss.csv)
-2. **Which readings matter?** At 64 fields and 128 features, we shuffled readings within each training gate. Restoring the correct cell–reading pairs gained 9.92 hits at the upper-fifth cutoff. At the top 1%, the change was −0.74. [Pairing test](data/grade_permutation.csv)
-3. **Range or scale?** At 16 fields and 128 features, all fits used MSE and the same four orientations per cell. Fitting only upper-fifth excess gained 2.08 hits on the raw scale. Switching to log excess at that cutoff added 0.14. [Matched targets](data/orientation/encoding_yields.csv)
+1. **Loss or label?** At full labeling and eight features, ListNet gained 12.24 percentage points over raw-intensity MSE. Fitting MSE to ListNet's four grades recovered 9.64 points of that gain. At 96 features the observed absolute gap between ListNet and raw-intensity MSE was 0.13 points. [Matched grades](data/feature_crossover/encoding_and_loss.csv)
+2. **Which readings matter?** At 64 fields and 128 features, restoring the original cell–reading pairs after shuffling the upper fifth improved Precision@96 by 10.34 percentage points. At the top 1% gate, the change was −0.77 points. [Pairing test](data/grade_permutation.csv)
+3. **Range or scale?** At 16 fields and 128 features, all fits used MSE and the same four orientations per cell. Fitting only upper-fifth excess raised Precision@96 from 41.48% to 43.66% on the raw scale, a 2.17-point gain. Log excess gave 43.80%. [Matched targets](data/orientation/encoding_yields.csv)
 
-![Mean hits among 96 selections and ranking gains as image features increase](figures/paper/screening-gap.png)
+![Precision@96 and gains over raw-intensity MSE across six feature counts](figures/paper/screening-gap.png)
 
 ## Reproduce
 
