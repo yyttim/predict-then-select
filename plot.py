@@ -116,50 +116,52 @@ def screening_gap(tables, dest):
 
 
 def cutoff_sweep(table, dest):
+    """Show the gate sweep and matched grading effects at the same training budget."""
     frame = pd.read_csv(table)
-    arm = frame.query("fields == 64 and components == 128").sort_values("upper_percent")
-    fig, ax = plt.subplots(figsize=(5.5, 2.48))
-    ax.axvline(20, color="#9ba6a4", linewidth=0.8, zorder=0)
-    ax.plot(
-        arm.upper_percent,
-        arm.graded_hits * PERCENT_PER_HIT,
-        "o-",
-        color="#116872",
-        markersize=3.5,
-        linewidth=1.8,
-        label="Log-excess MSE",
-    )
-    ax.plot(
-        arm.upper_percent,
-        arm.binary_hits * PERCENT_PER_HIT,
-        "s-",
-        color="#ae654d",
-        markerfacecolor="white",
-        markersize=3.2,
-        linewidth=1.2,
-        label="Binary-target MSE",
-    )
-    ax.axhline(
-        arm.raw_hits.iloc[0] * PERCENT_PER_HIT,
-        color="#50585a",
-        linestyle="--",
-        linewidth=1.1,
-        label="Raw-intensity MSE",
-    )
-    ax.set_xscale("log")
-    ax.set_xticks([1, 5, 10, 20, 50, 100], labels=["1", "5", "10", "20", "50", "100"])
-    ax.minorticks_off()
-    ax.set_ylim(7, 51)
-    ax.spines[["right", "top"]].set_visible(False)
-    ax.spines[["left", "bottom"]].set_color("#8e9695")
-    ax.tick_params(length=3, labelsize=9)
-    ax.grid(axis="y", color="#e4e8e7", linewidth=0.6)
-    ax.set_axisbelow(True)
-    ax.set_xlabel("Upper fraction of training cells (%)", fontsize=9.5)
-    ax.set_ylabel("Precision@96 (%)", fontsize=9.5)
-    handles, labels = ax.get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncol=3, frameon=False, fontsize=8.5)
-    fig.subplots_adjust(left=0.105, right=0.975, bottom=0.21, top=0.79, wspace=0.15)
+    sweep = frame.query("fields == 64 and components == 128").sort_values("upper_percent")
+    feature_table = table.parents[1] / "feature_crossover/gate_by_features.csv"
+    effects = pd.read_csv(feature_table).sort_values("components")
+
+    fig, (gates, widths) = plt.subplots(1, 2, figsize=(WIDTH, 2.62))
+    fig.subplots_adjust(left=0.085, right=0.98, top=0.78, bottom=0.22, wspace=0.42)
+    gates.axvline(20, color="#9ba6a4", linewidth=0.7, zorder=0)
+    gates.plot(sweep.upper_percent, sweep.graded_hits * PERCENT_PER_HIT, "o-",
+               color=TEAL, markersize=2.9, lw=1.3, label="Log-excess MSE")
+    gates.plot(sweep.upper_percent, sweep.binary_hits * PERCENT_PER_HIT, "s-",
+               color=RUST, markerfacecolor="white", markersize=2.6, lw=1.0,
+               label="Binary-target MSE")
+    gates.axhline(sweep.raw_hits.iloc[0] * PERCENT_PER_HIT, color=GREY,
+                  linestyle="--", lw=0.9, label="Raw-intensity MSE")
+    gates.set_xscale("log")
+    gates.set_xticks([1, 5, 20, 100], labels=["1", "5", "20", "100"])
+    gates.minorticks_off()
+    gates.set_ylim(6, 53)
+    gates.set_yticks([10, 20, 30, 40, 50])
+    gates.set_xlabel("Upper fraction of training cells (%)")
+    gates.set_ylabel("Precision@96 (%)")
+    gates.set_title("Vary the training cutoff", loc="left")
+    guide(gates, "y")
+
+    x = np.log2(effects.components)
+    for gate, label, color, fmt in [(20, "Upper 20%", TEAL, "o-"), (1, "Upper 1%", RUST, "s--")]:
+        mean = effects[f"gain{gate}_pp"]
+        low, high = effects[f"gain{gate}_lo_pp"], effects[f"gain{gate}_hi_pp"]
+        widths.errorbar(x, mean, yerr=[mean - low, high - mean], fmt=fmt,
+                        color=color, markersize=3.1, lw=1.1, elinewidth=0.8,
+                        capsize=2, markerfacecolor=color if gate == 20 else "white", label=label)
+    widths.axhline(0, color=GREY, lw=0.75)
+    widths.set_xticks(x, effects.components)
+    widths.tick_params(axis="x", labelsize=6.8)
+    widths.set_xlim(x.min() - 0.18, x.max() + 0.18)
+    widths.set_yticks([-8, -4, 0, 4, 8])
+    widths.set_xlabel("Image components (log scale)")
+    widths.set_ylabel("Excess minus binary (pp)")
+    widths.set_title("Vary the feature count", loc="left")
+    guide(widths, "y")
+    gates.legend(loc="lower left", bbox_to_anchor=(0.0, 1.16), fontsize=6.4, ncol=2,
+                 labelspacing=0.1, columnspacing=0.6, handlelength=1, borderaxespad=0)
+    widths.legend(loc="lower center", bbox_to_anchor=(0.5, 1.16), fontsize=6.7, ncol=2,
+                  columnspacing=0.7, handlelength=1.2, borderaxespad=0)
     save(fig, dest, "graded-cutoff-sweep")
 
 

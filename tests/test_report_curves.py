@@ -54,7 +54,7 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
         np.testing.assert_array_equal(lines["Raw-intensity MSE", "-"].get_ydata(), [0, 0])
 
         plot.cutoff_sweep(tables / "grade_cutoff/curves.csv", tmp_path)
-        (axis,) = rendered["graded-cutoff-sweep"].axes
+        axis, feature_axis = rendered["graded-cutoff-sweep"].axes
         cutoff = pd.read_csv(tables / "grade_cutoff/curves.csv")
         arm = cutoff.query("fields == 64 and components == 128").sort_values(
             "upper_percent"
@@ -65,6 +65,14 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
         ):
             line = next(line for line in axis.lines if line.get_label() == label)
             np.testing.assert_allclose(line.get_ydata(), factor * arm[column])
+
+        width_effects = pd.read_csv(tables / "feature_crossover/gate_by_features.csv")
+        for bars, gate in zip(feature_axis.containers, (20, 1), strict=True):
+            points, _, (intervals,) = bars.lines
+            np.testing.assert_allclose(points.get_xdata(orig=False), np.log2(width_effects.components))
+            np.testing.assert_allclose(points.get_ydata(orig=False), width_effects[f"gain{gate}_pp"])
+            bounds = width_effects[[f"gain{gate}_lo_pp", f"gain{gate}_hi_pp"]]
+            np.testing.assert_allclose(np.asarray(intervals.get_segments())[:, :, 1], bounds)
 
         plot.pairing(tables, tmp_path)
         (axis,) = rendered["pairing"].axes

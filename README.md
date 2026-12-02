@@ -2,14 +2,14 @@
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v15.8/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
+[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v15.9/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
 
 Image-based selection can reserve unstained cells for a later assay. We train on one BSCCMNIST preparation and rank cells from eight marker slides in a second preparation using transmitted light. Each model selects its top *k* cells per slide. A cell is relevant if its measured fluorescence is in the slide’s brightest tenth. **Precision@k** is the fraction of the selected cells that are relevant. We use *k* = 96, corresponding to 96 follow-up places, and average precision equally across markers. Repeated draws vary the labeled training fields and reuse the same eight screening slides.
 
 Across five labeling budgets and two feature counts, raw-intensity mean squared error (MSE) always gave higher whole-slide Spearman correlation, while upper-fifth log-excess MSE found more high-expressing cells on average in the top 96. At 16 labeled fields and eight features, Spearman’s ρ was 0.298 vs. 0.253 and Precision@96 was 31.75% vs. 39.39%. [All ten comparisons](data/objective_families/microscopy_global.csv)
 
-1. **Loss or label?** At full labeling and eight features, ListNet gained 12.24 percentage points over raw-intensity MSE. Fitting MSE to ListNet's four grades recovered 9.64 points. At 96 features each method selected 302 cells that the other missed across the eight slides. Those cells contained 146 hits for ListNet and 147 for raw-intensity MSE. [Matched grades](data/feature_crossover/encoding_and_loss.csv) · [Shortlist exchanges](data/feature_crossover/shortlist_exchanges.csv)
-2. **Which readings matter?** At 64 fields and 128 features, restoring the original cell–reading pairs after shuffling the upper fifth improved Precision@96 by 10.34 percentage points. At the top 1% gate, the change was −0.77 points. [Cutoff sweep](data/grade_cutoff/curves.csv) · [Pairing test](data/grade_permutation.csv)
+1. **Loss or label?** At each feature count we compared raw-intensity MSE, MSE on four fluorescence grades, and ListNet on the same four grades. At full labeling and eight features, changing the labels under MSE recovered 9.64 percentage points of ListNet’s 12.24-point lead. At 96 features, ListNet and raw-intensity MSE each selected 302 cells the other missed across the eight slides, with 146 and 147 hits respectively. [Matched grades](data/feature_crossover/encoding_and_loss.csv) · [Shortlist exchanges](data/feature_crossover/shortlist_exchanges.csv)
+2. **Which readings matter?** At 64 labeled fields, keeping the log fluorescence excess above the upper-fifth cutoff improved Precision@96 over binary membership at all six feature counts (+3.47 to +5.72 points). Keeping the excess only above the top 1% cutoff hurt at every width (−5.10 to −2.60 points). At 128 features, restoring each reading to its own cell after shuffling changed precision by +10.34 points at the upper fifth and −0.77 points at the top 1%. [Gate effects across feature counts](data/feature_crossover/gate_by_features.csv) · [Cutoff sweep](data/grade_cutoff/curves.csv) · [Pairing test](data/grade_permutation.csv)
 3. **Range or scale?** At 16 fields and 128 features with four orientations per cell, upper-fifth log excess had the highest mean Precision@96 of nine fits (43.80%). Raw excess reached 43.66%. Full-range raw MSE reached 41.48%, about two fewer high-expressing cells per 96. With all eligible fields, log excess reached 56.38%, full-range raw MSE 55.73% and four-grade MSE 58.72%. [Matched targets](data/orientation/encoding_yields.csv) · [Classification and ranking controls](data/orientation/controls_yields.csv)
 
 Using the original image orientation, MSE on binary hit labels gave higher mean Precision@96 than either the precision-at-*k* ramp or SPO+ at 64 fields, 256 fields and full labeling. [Ramp comparison](data/decision_yields.csv) · [SPO+ comparison](data/decision_spo_budget_yields.csv)
@@ -37,6 +37,7 @@ python reproduce.py cell-screening-inputs.zip --out reproduced/primary
 python -m checks.listwise_screen cell-screening-inputs.zip --out reproduced/objective_families
 python -m checks.feature_crossover cell-screening-inputs.zip --out reproduced/feature_crossover
 python -m checks.feature_rankers cell-screening-inputs.zip --out reproduced/feature_crossover
+python -m checks.gate_by_features cell-screening-inputs.zip --out reproduced/feature_crossover
 python -m checks.grade_cutoff cell-screening-inputs.zip --out reproduced/grade_cutoff
 python permute_grades.py cell-screening-inputs.zip --out reproduced
 python -m checks.channels.partial_pairing cell-screening-inputs.zip --out reproduced/grade_channel
