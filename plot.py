@@ -319,6 +319,80 @@ def objective_families(tables, dest):
     save(fig, dest, "objective-families")
 
 
+def screening_gap(tables, dest):
+    """Show the B-to-A case at a fixed full-label budget and fixed list size."""
+    directory = tables / "feature_crossover"
+    table = pd.read_csv(directory / "yields.csv")
+    values = table[table.source == 1].pivot(
+        index="components", columns="method", values="hits"
+    )
+    rankers = pd.read_csv(directory / "rank_losses.csv")
+    gains = rankers[rankers.source == 1].pivot(
+        index="components", columns="ranker", values="ranker_minus_raw"
+    )
+    x = np.log2(values.index.to_numpy())
+    fig, (level, gap) = plt.subplots(1, 2, figsize=(WIDTH, 2.45))
+    fig.subplots_adjust(left=0.083, right=0.984, top=0.71, bottom=0.23, wspace=0.29)
+    groups = [
+        (
+            level,
+            values,
+            [
+                ("raw", "Regression", INK, "D", "-"),
+                ("classify10", "Classification", "#526995", "s", "--"),
+                ("RankNet", "RankNet", RUST, "^", "-."),
+                ("ListNet", "ListNet", TEAL, "o", "-"),
+            ],
+        ),
+        (
+            gap,
+            gains,
+            [
+                ("ListNet", "ListNet", TEAL, "o", "-"),
+                ("ListMLE20", "ListMLE 20%", "#765c86", "D", "--"),
+                ("RankNet20", "RankNet 20%", RUST, "^", "-."),
+                ("RankSVM20", "RankSVM 20%", "#526995", "s", ":"),
+            ],
+        ),
+    ]
+    for ax, frame, styles in groups:
+        for method, label, color, marker, line in styles:
+            ax.plot(
+                x,
+                frame.loc[values.index, method],
+                marker=marker,
+                color=color,
+                linestyle=line,
+                label=label,
+                markersize=3.2,
+                lw=1.25,
+                markerfacecolor=color if method in ("raw", "ListNet") else "white",
+            )
+        ax.legend(
+            loc="lower center",
+            bbox_to_anchor=(0.5, 1.13),
+            ncol=2,
+            fontsize=6.9,
+            handlelength=1.35,
+            columnspacing=0.8,
+            handletextpad=0.4,
+        )
+        ax.set_xticks(x, values.index)
+        ax.tick_params(axis="x", labelsize=7)
+        ax.set_xlim(x[0] - 0.15, x[-1] + 0.14)
+        guide(ax, "y")
+    level.set_ylabel("Hits per 96")
+    level.set_title("B to A, all labeled fields", loc="left")
+    level.set_ylim(18, 60)
+    level.set_yticks([20, 30, 40, 50, 60])
+    gap.axhline(0, color=GREY, lw=0.85, linestyle="--")
+    gap.set_ylim(-5.2, 13.8)
+    gap.set_yticks([-4, 0, 4, 8, 12])
+    gap.set_title("Extra hits over regression", loc="left")
+    fig.text(0.54, 0.025, "Image components (log scale)", ha="center")
+    save(fig, dest, "screening-gap")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     root = Path(__file__).resolve().parent
@@ -371,6 +445,8 @@ def main():
     if (args.tables / "objective_families/listwise_yields.csv").is_file():
         objective_families(args.tables, args.figures)
     gate_transfer(args.tables, args.figures)
+    if (args.tables / "feature_crossover/rank_losses.csv").is_file():
+        screening_gap(args.tables, args.figures)
 
 
 if __name__ == "__main__":

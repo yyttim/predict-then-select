@@ -16,7 +16,9 @@ Ordinary regression predicts fluorescence. A logistic classifier predicts member
 
 With eight components, ListNet had the highest mean yield among these methods in eight of ten budget-by-transfer settings, and classification led in the other two. With 128 components, ordinary regression and ListNet each led five settings. Holding all labeled fields fixed in B to A, ListNet’s lead over ordinary regression fell from 11.75 hits with eight components to 1.13 with 64. It trailed by 0.13 with 96 and by 3.63 with 128. In A to B its mean remained higher at all six feature counts. [Feature-count comparison](data/feature_crossover/README.md) [All methods and budgets](data/objective_families/listwise_yields.csv) · [Paired comparisons](data/objective_families/listwise_contrasts.csv)
 
-![Mean high-expression cells among 96 nominations at five source-label budgets](figures/objective-families.png)
+![Held top-decile cells among 96 nominations and ranking gains over regression as more image components enter the readout, training on B and screening A](figures/screening-gap.png)
+
+In B to A, ListNet and three rankers trained on upper-fifth order all went from ahead of ordinary regression at eight features to behind it at 128. Both ListNet and regression found more hits as features were added. Regression gained more. The same four curves did not cross together in the reciprocal transfer. [Ranking variants and paired intervals](data/feature_crossover/rank_loss_changes.csv) · [Both transfers across label budgets](figures/objective-families.pdf)
 
 More labeled fields increased the benefit of richer image features. Weighting classification, regression and ranking equally, moving from 8 to 128 components gained 0.92 and 3.41 hits with 16 labeled fields, rising to 14.43 and 20.11 with all fields. [Paired resource comparisons](data/objective_families/listwise_capacity.csv)
 
@@ -38,7 +40,7 @@ Four markers showed a 20% gain and a 1% loss in both transfers. The mean 20% gai
 
 The four illumination planes record light from different directions. Reflecting an image therefore also requires exchanging the corresponding directions. We used the original view, horizontal and vertical reflections, and their combination to fit a single upper-fifth readout. Each cell still supplies one fluorescence reading and one nomination score, averaged across its four views.
 
-Compared with the same target fitted on the original orientation, four-view training gained 3.33 and 1.65 hits per 96 at 16 labeled fields and 2.60 and 1.66 at 64 fields (A to B, then B to A). With all fields the changes were +0.25 and −2.75. At 16 fields the upper-fifth fit also gained 1.65 and 2.22 over the strongest of ordinary regression, hit classification, RankNet and ListNet trained on the same four views. [Paired view comparison](data/orientation/contrasts.csv) · [Same-view controls](data/orientation/controls_contrasts.csv)
+Compared with the same target fitted on the original orientation, four-view training gained 3.33 and 1.65 hits per 96 at 16 labeled fields and 2.60 and 1.66 at 64 fields (A to B, then B to A). With all fields the changes were +0.25 and −2.75. At 16 fields the upper-fifth fit also gained 1.65 and 2.22 over the strongest of ordinary regression, hit classification, RankNet and ListNet trained on the same four views. [Paired view comparison](data/orientation/contrasts.csv) · [Same-view controls](data/orientation/controls_contrasts.csv) · [Weighting the original orientation using source cells](data/orientation/reliability.md)
 
 ## What the readings contribute
 

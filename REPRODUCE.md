@@ -45,6 +45,7 @@ The [feature-count comparison](data/feature_crossover/README.md) holds the sourc
 
 ```sh
 python -m checks.feature_crossover cell-screening-inputs.zip --out reproduced/feature-crossover --jobs 4
+python -m checks.feature_rankers cell-screening-inputs.zip --out reproduced/feature-crossover --figures reproduced/figures --jobs 4
 ```
 
 ### Label scales and logistic baseline
