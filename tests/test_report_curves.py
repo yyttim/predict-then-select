@@ -32,6 +32,31 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
     )
     factor = 100 / 96
     try:
+        plot.screening_gap(tables, tmp_path)
+        (axis,) = rendered["screening-gap"].axes
+        # Ranker names repeat in the two legend groups; the line style identifies the training range.
+        lines = {(line.get_label(), line.get_linestyle()): line for line in axis.lines}
+        rankers = pd.read_csv(tables / "feature_crossover/rank_losses.csv")
+        for suffix, style in (("", "--"), ("20", "-")):
+            for name in ("RankNet", "RankSVM", "ListMLE"):
+                arm = rankers[rankers.ranker == name + suffix].sort_values("components")
+                line = lines[name, style]
+                np.testing.assert_allclose(line.get_xdata(), np.log2(arm.components))
+                np.testing.assert_allclose(line.get_ydata(), factor * arm.ranker_hits)
+        listnet = rankers[rankers.ranker == "ListNet"].sort_values("components")
+        np.testing.assert_allclose(lines["ListNet (four grades)", "-"].get_ydata(), factor * listnet.ranker_hits)
+        effects = pd.read_csv(tables / "feature_crossover/encoding_and_loss.csv")
+        grades = effects[effects.contrast == "ordinal_ridge_minus_raw"].sort_values("components")
+        levels = pd.read_csv(tables / "feature_crossover/yields.csv").pivot(
+            index="components", columns="method", values="hits"
+        )
+        raw_line = lines["Raw-intensity MSE", "-"]
+        np.testing.assert_allclose(raw_line.get_xdata(), np.log2(levels.index))
+        np.testing.assert_allclose(raw_line.get_ydata(), factor * levels.raw)
+        np.testing.assert_allclose(lines["Logistic classifier", ":"].get_ydata(), factor * levels.classify10)
+        np.testing.assert_allclose(lines["Four-grade MSE", "-"].get_ydata() - raw_line.get_ydata(), factor * grades.hits)
+        assert len(axis.lines) == 10
+
         plot.cutoff_sweep(tables / "grade_cutoff/curves.csv", tmp_path)
         axis, feature_axis = rendered["graded-cutoff-sweep"].axes
         cutoff = pd.read_csv(tables / "grade_cutoff/curves.csv")
@@ -77,11 +102,11 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
             plt.close(figure)
 
 
-def test_plot_command_writes_the_two_paper_figures(tmp_path, monkeypatch):
+def test_plot_command_writes_the_three_paper_figures(tmp_path, monkeypatch):
     tables = Path(__file__).resolve().parents[1] / "data"
     monkeypatch.setattr(sys, "argv", ["plot.py", str(tables), str(tmp_path)])
     plot.main()
-    figures = {"graded-cutoff-sweep", "pairing"}
+    figures = {"screening-gap", "graded-cutoff-sweep", "pairing"}
     assert {path.name for path in tmp_path.iterdir()} == {
         f"{figure}.{ext}" for figure in figures for ext in ("pdf", "png")
     }
