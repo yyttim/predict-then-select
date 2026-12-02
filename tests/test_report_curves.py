@@ -7,6 +7,22 @@ import pandas as pd
 import plot
 
 
+def test_shortlist_exchanges_recover_the_paired_yield_differences():
+    directory = Path(__file__).resolve().parents[1] / "data/feature_crossover"
+    swaps = pd.read_csv(directory / "shortlist_exchanges.csv")
+    estimates = pd.read_csv(directory / "encoding_and_loss.csv").set_index(["components", "contrast"])
+    assert not swaps.duplicated(["marker", "components", "method", "reference"]).any()
+    assert (swaps.cells_exchanged.between(0, 96)).all()
+    for column in ("hits_entering", "hits_leaving"):
+        assert swaps[column].between(0, swaps.cells_exchanged).all()
+    for (size, method, reference), group in swaps.groupby(["components", "method", "reference"]):
+        assert group.marker.nunique() == 8
+        contrast = f"{method}_minus_{reference}"
+        observed = (group.hits_entering - group.hits_leaving).mean()
+        assert observed == estimates.loc[(size, contrast), "hits"]
+    assert len(swaps) == 8 * len(estimates)
+
+
 def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
     tables = Path(__file__).resolve().parents[1] / "data"
     rendered = {}

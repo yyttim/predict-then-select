@@ -95,10 +95,8 @@ def screen(task, methods=METHODS, fit=family_slopes):
                 xx = x[sample, :size]
                 slopes = fit(xx, y, folds)
                 scores = test[:, :size] @ slopes
-                if (budget, size) in ((16, 8), (-1, 128)):
-                    for method in ("raw", "Z20"):
-                        if method not in methods:
-                            continue
+                for method in ("raw", "Z20"):
+                    if method in methods:
                         prediction = scores[:, methods.index(method)]
                         rho = np.corrcoef(truth_ranks, rankdata(prediction))[0, 1]
                         correlations.append((source, marker, budget, size, method, rho))

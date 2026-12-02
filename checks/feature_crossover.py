@@ -31,8 +31,11 @@ def screen_marker(task):
     keep, folds = field_draw(source_cells, 103, marker, fields=None)
     y = source_cells["fluorescence"][keep]
     gold = np.lexsort((held["ids"], -held["fluorescence"])).astype(np.int32)
+    is_hit = np.zeros(len(gold), dtype=bool)
+    is_hit[gold[: (len(gold) + 9) // 10]] = True
     blocks, draws, _ = paired_resamples(held, 1, marker, 1)
     results = []
+    exchanges = []
     with threadpool_limits(1):
         for size in COMPONENTS:
             x = source_x[keep, :size]
@@ -48,7 +51,18 @@ def screen_marker(task):
                 [np.lexsort((held["ids"], -scores)) for scores in predictions.T]
             )
             results.append(shortlist_hits(gold, orders.astype(np.int32), blocks, draws))
-    return np.stack(results, axis=1)
+            lists = dict(zip(METHODS, orders[:, :96]))
+            for method, reference in (
+                ("ordinal_ridge", "raw"),
+                ("ListNet", "raw"),
+                ("ListNet", "ordinal_ridge"),
+            ):
+                entering = np.setdiff1d(lists[method], lists[reference], assume_unique=True)
+                leaving = np.setdiff1d(lists[reference], lists[method], assume_unique=True)
+                exchanges.append(
+                    (size, method, reference, len(entering), is_hit[entering].sum(), is_hit[leaving].sum())
+                )
+    return np.stack(results, axis=1), exchanges
 
 
 # Fixed critical values for the simultaneous 95% comparison families.
@@ -169,7 +183,14 @@ def main():
     ):
         tasks = [(root, j) for j in range(len(markers))]
         fits = list(pool.map(screen_marker, tasks))
-    summarize(fits, args.out)
+    summarize([counts for counts, _ in fits], args.out)
+    rows = [
+        (marker, *exchange)
+        for marker, (_, exchanges) in zip(markers, fits, strict=True)
+        for exchange in exchanges
+    ]
+    columns = ["marker", "components", "method", "reference", "cells_exchanged", "hits_entering", "hits_leaving"]
+    pd.DataFrame(rows, columns=columns).to_csv(args.out / "shortlist_exchanges.csv", index=False)
 
 
 if __name__ == "__main__":

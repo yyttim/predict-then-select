@@ -250,7 +250,7 @@ def pairing_strength(table, output):
     fig.text(
         0.54,
         0.035,
-        "Fraction of the grade deviation retained in expectation, " + r"$\rho$",
+        "Fraction of the grade deviation retained in expectation, " + r"$\alpha$",
         ha="center",
     )
     handles, labels = axes[0].get_legend_handles_labels()
