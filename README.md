@@ -2,7 +2,7 @@
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Run the Colab experiment](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v10/notebooks/cell_screening.ipynb) · [Reproduce the study](REPRODUCE.md) · [Results tables](data/README.md)
+[Run the Colab experiment](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v11/notebooks/cell_screening.ipynb) · [Reproduce the study](REPRODUCE.md) · [Results tables](data/README.md)
 
 A lab has thousands of cells and 96 follow-up places. Which training objective finds the most high-expressing cells from images? We compare classification of high expression, regression on measured fluorescence, and ranking by pairwise or listwise loss. We then ask what a regression target can gain by keeping intensity differences among the brightest training cells.
 
@@ -14,7 +14,7 @@ Fluorescence supplied the training labels and the retrospective hit count. Only 
 
 Ordinary regression predicts fluorescence. A logistic classifier predicts membership in the top tenth. RankNet and RankSVM learn the full pairwise order. ListNet assigns relevance levels at the top 20%, 10% and 5% and fits the distribution these levels induce across candidate cells. All five use the same source-trained image features.
 
-With eight components, ListNet had the highest mean yield among these methods in eight of ten budget-by-transfer settings, and classification led in the other two. With 128 components, ordinary regression and ListNet each led five settings. In B to A, ListNet gained 10.53 hits over ordinary regression at 64 fields and eight components, then fell 3.62 hits behind it at full labeling and 128 components. In A to B it still led regression at full labeling. [All methods and budgets](data/objective_families/listwise_yields.csv) · [Paired comparisons](data/objective_families/listwise_contrasts.csv)
+With eight components, ListNet had the highest mean yield among these methods in eight of ten budget-by-transfer settings, and classification led in the other two. With 128 components, ordinary regression and ListNet each led five settings. Holding all labeled fields fixed in B to A, ListNet’s lead over ordinary regression fell from 11.75 hits with eight components to 1.13 with 64. It trailed by 0.13 with 96 and by 3.63 with 128. In A to B its mean remained higher at all six feature counts. [Feature-count comparison](data/feature_crossover/README.md) [All methods and budgets](data/objective_families/listwise_yields.csv) · [Paired comparisons](data/objective_families/listwise_contrasts.csv)
 
 ![Mean high-expression cells among 96 nominations at five source-label budgets](figures/objective-families.png)
 
@@ -34,6 +34,12 @@ Across 13 training cutoffs, the top-fifth target recovered 46.13 and 47.50 hits 
 
 Four markers showed a 20% gain and a 1% loss in both transfers. The mean 20% gain remained positive after omitting any two of the eight markers. On individual lists, upper-fifth grading beat its matched binary target in 211 and 224 of 320 marker-by-draw comparisons. [Marker effects](data/markers.csv) · [Six-marker panels](data/six_marker_panels.csv)
 
+## Four views of the same training cell
+
+The four illumination planes record light from different directions. Reflecting an image therefore also requires exchanging the corresponding directions. We used the original view, horizontal and vertical reflections, and their combination to fit a single upper-fifth readout. Each cell still supplies one fluorescence reading and one nomination score, averaged across its four views.
+
+Compared with the same target fitted on the original orientation, four-view training gained 3.33 and 1.65 hits per 96 at 16 labeled fields and 2.60 and 1.66 at 64 fields (A to B, then B to A). With all fields the changes were +0.25 and −2.75. At 16 fields the upper-fifth fit also gained 1.65 and 2.22 over the strongest of ordinary regression, hit classification, RankNet and ListNet trained on the same four views. [Paired view comparison](data/orientation/contrasts.csv) · [Same-view controls](data/orientation/controls_contrasts.csv)
+
 ## What the readings contribute
 
 Assigning random intensities among above-gate cells cost roughly four hits at either cutoff. Restoring each cell’s own reading gained about ten hits over shuffling at the 20% cutoff and less than one in magnitude at 1%. The bars below give the paired 95% intervals. [Permutation results](data/grade_permutation.csv)
@@ -44,7 +50,7 @@ Keeping all binary memberships but revealing only four to six readings in the up
 
 Shrinking each intensity difference and partially scrambling the readings can produce identical expected ridge scores. At half the broad-gate signal, keeping every reading paired with the correct cell recovered 2.91 and 3.20 more hits than the partially reassigned fits. The paired fits also exceeded ordinary regression by 0.75 and 1.75 hits, while partial reassignment fell below it in both transfers. [Paired comparisons with ordinary regression](data/grade_channel/pairing_benchmark.csv)
 
-Averaging 64 independent reassignment scores before selecting reduced the mean deficit to 0.09 and 0.10 hits on the same training cells. [Score averaging](data/grade_channel/ensemble.csv) · [Measured pairing-strength experiment](data/grade_channel/partial_pairing.md) · [Rebuild the pairing curve in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v10/notebooks/cell_screening.ipynb)
+Averaging 64 independent reassignment scores before selecting reduced the mean deficit to 0.09 and 0.10 hits on the same training cells. [Score averaging](data/grade_channel/ensemble.csv) · [Measured pairing-strength experiment](data/grade_channel/partial_pairing.md) · [Rebuild the pairing curve in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v11/notebooks/cell_screening.ipynb)
 
 ## Further comparisons
 

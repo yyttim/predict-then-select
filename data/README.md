@@ -8,6 +8,8 @@ Source 0 denotes training on isolation A and screening isolation B. Source 1 rev
 
 | Table | Contents |
 | --- | --- |
+| [Six feature counts](feature_crossover/curve.csv) | ListNet and ordinary-regression hits at fixed full labeling, with simultaneous intervals on their difference. |
+| [Four-view fitting](orientation/yields.csv) | Hits after changing which optical views enter fitting and scoring. The [paired differences](orientation/contrasts.csv), [additional field draws](orientation/additional_contrasts.csv) and [same-view conventional controls](orientation/controls_contrasts.csv) use the same held preparations. |
 | [Regression, classification, pairwise ranking and ListNet](objective_families/listwise_yields.csv) | Yields for five conventional methods and upper-fifth grading at each field and feature budget. The [paired contrasts](objective_families/listwise_contrasts.csv) include a squared-error control using the same ordinal labels as ListNet. |
 | [Feature dimension and label budget across objective families](objective_families/listwise_capacity.csv) | Mean gain from 128 versus 8 components, weighting classification, regression and ranking equally, or weighting the five conventional methods equally. |
 | [Microscopy objective families](objective_families/README.md) | Classification, regression and pairwise ranking across field budgets, with paired comparisons against upper-fifth grading. |

@@ -1,6 +1,6 @@
 # Reproduce the screen
 
-The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v10/notebooks/cell_screening.ipynb) compares five conventional objectives and upper-fifth grading on the same eight-marker microscopy panel at 64 fields and full labeling. It then fits five readouts to one CD3 training draw, recounts that marker's 96-cell lists, reconstructs the pairing-strength curves and verifies the fine-tuned networks' results. The notebook runs on a CPU.
+The [Colab notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v11/notebooks/cell_screening.ipynb) compares five conventional objectives and upper-fifth grading on the same eight-marker microscopy panel at 64 fields and full labeling. It then fits five readouts to one CD3 training draw, recounts that marker's 96-cell lists, reconstructs the pairing-strength curves and verifies the fine-tuned networks' results. The notebook runs on a CPU.
 
 ## Fixed-feature experiment
 
@@ -38,6 +38,14 @@ python -m checks.listwise_screen cell-screening-inputs.zip --out reproduced/obje
 The [five-method comparison](data/objective_families/listwise_yields.csv) evaluates ordinary regression, logistic classification, full-order RankNet, RankSVM and ListNet at five field budgets on the same 8 or 128 image components. The listwise fit learns four relevance levels using top-one cross-entropy. Squared-error fits to the same levels, upper-fifth graded regression and upper-tail rankers use the same source draws. [Paired contrasts](data/objective_families/listwise_contrasts.csv) compare the graded fit with each prespecified baseline and with the strongest mean conventional fit. The [family-level resource contrasts](data/objective_families/listwise_capacity.csv) compare the gain from richer features as labeling increases, with equal weight per family or per method.
 
 The [microscopy guide](data/objective_families/README.md) describes the regression targets and how thresholds are recomputed on the training side of each source validation fold. The [grading-versus-classification table](data/objective_families/microscopy_classifier_crossover.csv) pairs the 16- and 64-field gains with the full-label gain. The [quarter-field pretraining check](data/objective_families/quarter_pretraining.csv) repeats the four-objective screen after labeling one quarter of eligible source cocktail fields. The [encoder recipe and weights](PRETRAIN.md#quarter-field-pretraining) reproduce that comparison.
+
+### Six feature counts at full labeling
+
+The [feature-count comparison](data/feature_crossover/README.md) holds the source cells and held candidate pool fixed while retaining 8, 16, 32, 64, 96 or 128 leading image components. It fits the conventional objectives and the same-grade squared-error control.
+
+```sh
+python -m checks.feature_crossover cell-screening-inputs.zip --out reproduced/feature-crossover --jobs 4
+```
 
 ### Label scales and logistic baseline
 
@@ -104,6 +112,22 @@ The [SPO+ comparison](checks/decision/SPO.md) starts from the same reference fit
 ## Independent brightfield acquisitions
 
 The [brightfield study](checks/external_optical/README.md) gives the original files, preparation steps and commands for three held acquisitions. Its [eligibility check](data/external_optical/waveform_sensitivity.md) compares upper-fifth grading with ordinary regression before and after excluding events with two all-zero fluorescence traces.
+
+## Reflected optical views
+
+Use the extracted [candidate images and encoder checkpoints](https://github.com/yyttim/predict-then-select/releases/download/cell-screening-final-2026/cell-screening-images.zip) with the same source-trained projection maps as the original screen. The encoding step applies the reflection and its matching illumination-plane permutation together. The screen command uses the accompanying original feature bundle for the canonical orientation.
+
+```sh
+python -m checks.orientation.encode cell-screening-images --out reproduced/reflected-features
+python -m checks.orientation.screen cell-screening-inputs.zip reproduced/reflected-features --out reproduced/orientation --jobs 4
+python -m checks.orientation.screen cell-screening-inputs.zip reproduced/reflected-features --out reproduced/orientation-additional --additional-draws --jobs 4
+```
+
+To rebuild the [same-view model comparisons](data/orientation/controls_contrasts.csv) from the saved runs, download [orientation-controls.zip](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v11/orientation-controls.zip) and run:
+
+```sh
+python -m checks.orientation.controls orientation-controls.zip --out reproduced/orientation-controls
+```
 
 ## Fine-tuned CNN-ViT
 
