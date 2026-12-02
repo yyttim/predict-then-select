@@ -2,11 +2,11 @@
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Run in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v13/notebooks/cell_screening.ipynb) · [Reproduce the study](REPRODUCE.md)
+[Run in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v13.1/notebooks/cell_screening.ipynb) · [Reproduce the study](REPRODUCE.md)
 
 A lab has thousands of candidate cells and 96 places for follow-up. Which training objective finds the most high-expressing cells from images? We train on preparation B of BSCCMNIST and screen A. For each of eight surface markers, all models rank the same cells. A hit is a nominee in the brightest tenth of its slide by measured fluorescence.
 
-At 16 labeled fields per marker and eight image features, ordinary regression ordered the whole slide more accurately than regression on the upper fifth of the fluorescence range (Spearman 0.298 versus 0.253). Yet it recovered **30.48 hits per 96**, while the upper-fifth fit recovered **37.82**. [Whole-slide and shortlist outcomes](data/objective_families/microscopy_global.csv)
+At 16 labeled fields per marker and eight image features, ordinary regression ordered the whole slide more accurately than a regression fit that retains intensity differences among the brightest fifth of cells (Spearman 0.298 versus 0.253). Yet it recovered **30.48 hits per 96**, while the upper-fifth fit recovered **37.82**. [Whole-slide and shortlist outcomes](data/objective_families/microscopy_global.csv)
 
 ## Why did ranking help?
 
@@ -16,7 +16,7 @@ With all labeled fields available, ListNet found 11.75 more hits than ordinary r
 
 ## Which readings should regression retain?
 
-We kept every training cell and varied its target. For cells above a training cutoff, the graded target records how far log fluorescence exceeds the cutoff on the log scale. All lower cells receive zero. With 64 labeled fields per marker and 128 components, every tested cutoff from the top 15% through 30% came within 0.36 hits of the highest yield. At the top-fifth cutoff, restoring each cell's measured intensity after shuffling the readings among bright cells recovered 9.92 hits. Applying the same test only to the top hundredth changed yield by −0.74. [Cutoff sweep](data/grade_cutoff/curves.csv) · [Pairing experiment](data/grade_permutation.csv)
+We kept every training cell and varied its target. Above the cutoff, the graded target is the log ratio of fluorescence to the cutoff. All other cells receive zero. With 64 labeled fields per marker and 128 components, every tested cutoff from the top 15% through 30% came within 0.36 hits of the highest yield. At the top-fifth cutoff, restoring each cell's measured intensity after shuffling the readings among bright cells recovered 9.92 hits. Applying the same test only to the top hundredth changed yield by −0.74. [Cutoff sweep](data/grade_cutoff/curves.csv) · [Pairing experiment](data/grade_permutation.csv)
 
 ![Screening yield across 13 training cutoffs at the same hit threshold and selection quota](figures/paper/graded-cutoff-sweep.png)
 

@@ -2,7 +2,7 @@
 
 The report trains on preparation B and screens preparation A. Preparation B is `source = 1` in the result tables and uses encoder 1 in the input bundles. Each marker has its own held candidate pool. Select its 96 highest scores, count cells in the brightest measured tenth and average these counts equally over the eight markers.
 
-[Run the CPU notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v13/notebooks/cell_screening.ipynb) to fit five CD3 readouts, reconstruct their lists and inspect the study comparisons. The sample contains the first of the 40 B training draws (seed 5391345) and every CD3 candidate in A. Candidate images contribute only their features to fitted scores. The notebook checks each input by SHA-256.
+[Run the CPU notebook](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v13.1/notebooks/cell_screening.ipynb) to fit five CD3 readouts, reconstruct their lists and inspect the study comparisons. The sample contains the first of the 40 B training draws (seed 5391345) and every CD3 candidate in A. Candidate images contribute only their features to fitted scores. The notebook checks each input by SHA-256.
 
 ## Figures and primary fits
 
