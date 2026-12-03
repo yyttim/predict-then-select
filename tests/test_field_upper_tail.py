@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from checks.field_upper_tail import adjust_field_means, field_adjusted_slope
+from checks.field_upper_tail import adjust_field_means, field_ablation_slopes, field_adjusted_slope
 from checks.objective_families import targets
 from reproduce import PENALTIES, ridge_readouts
 
@@ -69,3 +69,33 @@ def test_penalty_uses_only_fit_fields_to_define_training_offsets():
     assert selected != globally_tuned[0]
     with pytest.raises(ValueError, match="disjoint"):
         field_adjusted_slope(x, y, fields, np.arange(len(y)) % 3)
+
+
+def test_ablation_retains_the_original_models_and_fits_raw_field_offsets():
+    rng = np.random.default_rng(71)
+    fields = np.repeat(np.arange(21), 5)
+    folds = fields % 3
+    x = rng.normal(size=(len(fields), 7))
+    y = np.exp(.25 * x[:, 3] + rng.normal(size=21)[fields] + rng.normal(size=len(x)))
+    slopes = field_ablation_slopes(x, y, fields, folds)
+
+    raw, _ = ridge_readouts(x, y[:, None], folds)
+    adjusted, _, _ = field_adjusted_slope(x, y, fields, folds)
+    np.testing.assert_allclose(slopes[:, 0], raw[:, 0])
+    np.testing.assert_allclose(slopes[:, 3], adjusted)
+
+    errors = np.zeros(len(PENALTIES))
+    for fold in (*np.unique(folds), None):
+        train = np.ones(len(x), bool) if fold is None else fold != folds
+        labels, rho = adjust_field_means(y[train], fields[train])
+        assert rho > 0
+        center = x[train].mean(0)
+        design = x[train] - center
+        gram = design.T @ design / len(design)
+        cov = design.T @ (labels - labels.mean()) / len(design)
+        weights = np.stack([np.linalg.solve(gram + p * np.eye(gram.shape[0]), cov) for p in PENALTIES])
+        if fold is None:
+            np.testing.assert_allclose(slopes[:, 1], weights[errors.argmin()])
+        else:
+            scores = (x[~train] - center) @ weights.T + labels.mean()
+            errors += np.square(scores - y[~train, None]).sum(0)

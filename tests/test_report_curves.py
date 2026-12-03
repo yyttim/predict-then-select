@@ -44,10 +44,11 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
         labels = {"Z20": "Upper-tail MSE", "raw": "Raw MSE", "ordinal_ridge": "Four-grade MSE",
                   "ListNet": "ListNet", "RankNet": "RankNet", "classify10": "Logistic"}
         labels["field_upper_tail"] = "Field-adjusted (ours)"
+        labels["ListMLE"] = "ListMLE"
         full_expected = expanded[list(labels)].rename(columns=labels) * factor
         pd.testing.assert_frame_equal(full_expected.loc[expected.index, expected.columns], expected, check_names=False)
         assert full_expected.index.tolist() == [8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 640]
-        expected = full_expected.drop(columns="Upper-tail MSE")
+        expected = full_expected.drop(columns=["Upper-tail MSE", "Four-grade MSE"])
         curves = {line.get_label(): line for line in axis.lines}
         assert set(curves) == set(expected.columns) and len(curves) == 6
         x = np.log2(expected.index)
@@ -58,7 +59,7 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
         assert axis.get_ylim() == (20, 62)
         np.testing.assert_array_equal(axis.get_yticks(), [20, 30, 40, 50, 60])
         assert [t.get_text() for t in axis.get_legend().get_texts()] == [
-            "Field-adjusted (ours)", "Raw MSE", "Four-grade MSE", "ListNet", "RankNet", "Logistic"
+            "Field-adjusted (ours)", "Raw MSE", "ListNet", "ListMLE", "RankNet", "Logistic"
         ]
         assert not axis.texts and not axis.child_axes
 
@@ -155,38 +156,38 @@ def test_plot_command_writes_all_paper_figures(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["plot.py", str(tables), str(tmp_path)])
     plot.main()
     figures = {"screening-gap", "graded-cutoff-sweep", "pairing", "grade-resolution",
-               "field-benchmark", "field-ablation"}
+               "field-benchmark", "field-ablation", "field-ablation-width"}
     assert {path.name for path in tmp_path.iterdir()} == {
         f"{figure}.{ext}" for figure in figures for ext in ("pdf", "png")
     }
 
-def test_field_benchmark_and_ablation_are_distinct_figures(tmp_path, monkeypatch):
-    directory = Path(__file__).resolve().parents[1] / "data/field_adjustment"
+def test_quota_figures_trace_every_selected_prefix(tmp_path, monkeypatch):
+    tables = Path(__file__).resolve().parents[1] / "data/field_adjustment"
+    data = pd.read_csv(tables / "shortlist_curve.csv").set_index("k")
     charts = {}
     monkeypatch.setattr(plot, "save", lambda fig, dest, name: charts.update({name: fig}))
+    plotted = {
+        "field-benchmark": {"Field-adjusted (ours)": "field_upper_tail",
+                            "Raw MSE": "raw", "Logistic": "classify10", "ListNet": "ListNet",
+                            "ListMLE": "ListMLE", "RankNet": "RankNet"},
+        "field-ablation": {"Both (ours)": "field_upper_tail", "Upper-tail only": "Z20",
+                           "Raw MSE": "raw", "Field adjustment only": "raw_adjusted"},
+    }
     try:
-        plot.field_benchmark(directory, tmp_path)
-        plot.field_ablation(directory, tmp_path)
-
-        reference = pd.read_csv(directory / "contrasts.csv").query("panel == 'objective'").set_index("baseline")
-        axis = charts["field-benchmark"].axes[0]
-        np.testing.assert_array_equal([t.get_text() for t in axis.get_yticklabels()],
-                                      ["Field-adjusted upper-tail", "Four-grade MSE", "ListNet", "Raw MSE",
-                                       "Logistic", "RankNet"])
-        baseline = reference.loc[["ordinal_ridge", "ListNet", "raw", "classify10", "RankNet"], "baseline_hits"]
-        np.testing.assert_allclose([line.get_xdata()[0] for line in axis.lines],
-                                   [reference.at["raw", "adjusted_hits"], *baseline])
-
-        controls = pd.read_csv(directory / "controls.csv").query("draw_set == 'original'").set_index(
-            ["method", "comparator"]
-        )
-        raw = controls.loc[("raw_adjusted", "raw")]
-        upper = controls.loc[("adjusted", "upper_tail")]
-        axis = charts["field-ablation"].axes[0]
-        assert [t.get_text() for t in axis.get_xticklabels()] == ["Raw fluorescence", "Upper-tail log excess"]
-        before, after = axis.lines
-        np.testing.assert_allclose(before.get_ydata(), [raw.comparator_hits, upper.comparator_hits])
-        np.testing.assert_allclose(after.get_ydata(), [raw.method_hits, upper.method_hits])
+        plot.field_benchmark(tables, tmp_path)
+        plot.field_ablation(tables, tmp_path)
+        for name, fig in charts.items():
+            axis = fig.axes[0]
+            reference, *curves = axis.lines
+            np.testing.assert_array_equal(reference.get_xdata(), [96, 96])
+            expected = plotted[name]
+            assert {line.get_label() for line in curves} == set(expected)
+            for line in curves:
+                np.testing.assert_array_equal(line.get_xdata(), np.arange(1, 385))
+                values = data[expected[line.get_label()]]
+                np.testing.assert_allclose(line.get_ydata(), values)
+                assert values.between(*axis.get_ylim()).all()
+            assert axis.get_xscale() == "linear" and axis.get_ylim() == (28, 60)
     finally:
         for fig in charts.values():
             plt.close(fig)

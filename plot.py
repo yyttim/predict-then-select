@@ -58,6 +58,7 @@ def ranking_precision_figure(precision, dpi=100):
         ("RankNet", "#A55C3C", "^", (0, (2.6, 1.4)), 1.2, 3.4, "white"),
         ("Logistic", "#747D82", "x", ":", 1.15, 3.8, "#747D82"),
         ("ListNet", "#536B95", "D", "-.", 1.2, 3.1, "white"),
+        ("ListMLE", "#94762A", "^", "--", 1.2, 3.3, "white"),
         ("Four-grade MSE", "#94762A", "o", "--", 1.2, 3.6, "white"),
         ("Raw MSE", "#303B3D", "s", "-", 1.35, 2.9, "#303B3D"),
         ("Upper-tail MSE", "#577F80", "v", "--", 1.35, 3.4, "white"),
@@ -86,7 +87,7 @@ def ranking_precision_figure(precision, dpi=100):
         ax.spines[spine].set_linewidth(0.65)
 
     order = [name for name in ("Field-adjusted (ours)", "Upper-tail MSE", "Raw MSE", "Four-grade MSE",
-                               "ListNet", "RankNet", "Logistic") if name in handles]
+                               "ListNet", "ListMLE", "RankNet", "Logistic") if name in handles]
     key = ax.legend([handles[name] for name in order], order, loc="lower center", ncol=3 if adjusted else len(order),
                     bbox_to_anchor=(0.5, 1.01), frameon=False, borderaxespad=0.12,
                     fontsize=7.55, handlelength=1.55, handletextpad=0.38, columnspacing=0.78)
@@ -104,6 +105,9 @@ def screening_gap(tables, dest):
         hits = pd.read_csv(extension).pivot(index="components", columns="method", values="hits")
         if "field_upper_tail" in hits:
             del labels["Z20"]
+            if "ListMLE" in hits:
+                del labels["ordinal_ridge"]
+                labels["ListMLE"] = "ListMLE"
             labels["field_upper_tail"] = "Field-adjusted (ours)"
         precision = hits[list(labels)].rename(columns=labels) * PERCENT_PER_HIT
     else:
@@ -277,57 +281,78 @@ def grade_resolution(tables, dest):
     save(fig, dest, "grade-resolution")
 
 
+BENCHMARK_LINES = (
+    ("field_upper_tail", "Field-adjusted (ours)", "#00736F", "-", "o"),
+    ("raw", "Raw MSE", "#303B3D", "-", "s"),
+    ("ListMLE", "ListMLE", "#94762A", "--", "^"),
+    ("ListNet", "ListNet", "#536B95", "-.", "D"),
+    ("RankNet", "RankNet", "#A55C3C", (0, (2.6, 1.4)), "v"),
+    ("classify10", "Logistic", "#747D82", ":", "x"),
+)
+ABLATION_LINES = (
+    ("field_upper_tail", "Both (ours)", "#00736F", "-", "o"),
+    ("raw_adjusted", "Field adjustment only", "#726581", "-.", "D"),
+    ("Z20", "Upper-tail only", "#94762A", "--", "^"),
+    ("raw", "Raw MSE", "#303B3D", "-", "s"),
+)
+
+
+def screening_curves(precision, styles, dest, name, *, feature_width=False):
+    """Plot measured widths or shortlist prefixes on a shared precision scale."""
+    fig, ax = plt.subplots(figsize=(WIDTH, 2.70))
+    fig.subplots_adjust(left=0.107, right=0.978, bottom=0.19, top=0.80)
+    x = precision.index.to_numpy()
+    if feature_width:
+        ax.set_xscale("log", base=2)
+        ax.set_xlim(7.4, 695)
+        ax.set_xticks(x, labels=x)
+        ax.set_xlabel("Image components (log scale)")
+        ax.set_ylim(27, 62)
+        ax.set_yticks([30, 40, 50, 60])
+        markers = None
+    else:
+        ax.set_xlim(0, x[-1] + 3)
+        ax.set_xticks([1, 48, 96, 192, 288, 384])
+        ax.set_xlabel("Cells selected per slide ($k$)")
+        ax.set_ylim(28, 60)
+        ax.set_yticks([30, 35, 40, 45, 50, 55, 60])
+        ax.axvline(96, color="#9DA9AA", linestyle=(0, (2, 2)), linewidth=0.75, zorder=1)
+        markers = [precision.index.get_loc(96)]
+    handles = {}
+    for key, label, color, line, marker in reversed(styles):
+        is_final = key == "field_upper_tail"
+        handles[key], = ax.plot(x, precision[key], label=label, color=color,
+                                linewidth=1.65 if is_final else 1.12, linestyle=line,
+                                marker=marker, markevery=markers, markersize=3.8 if is_final else 3.3,
+                                markerfacecolor=color if is_final or marker == "s" else "white",
+                                markeredgewidth=0.85)
+    ax.set_ylabel("Mean Precision@96 (%)" if feature_width else "Mean Precision@$k$ (%)")
+    guide(ax, "y")
+    ax.tick_params(labelsize=7.5)
+    ordered = [handles[entry[0]] for entry in styles]
+    key = ax.legend(handles=ordered, loc="lower center", bbox_to_anchor=(0.5, 1.03),
+                    ncol=3 if len(styles) == 6 else 2, frameon=False, fontsize=7.8,
+                    handlelength=1.85, columnspacing=1.45, handletextpad=0.45,
+                    borderaxespad=0.1)
+    key.get_texts()[0].set_color("#00736F")
+    key.get_texts()[0].set_fontweight("bold")
+    save(fig, dest, name)
+
+
 def field_benchmark(directory, dest):
-    """Compare the proposed readout with the five conventional objectives."""
-    table = pd.read_csv(directory / "contrasts.csv").query("panel == 'objective'").set_index("baseline")
-    adjusted = table.at["Z20", "adjusted_hits"]
-    methods = {"ordinal_ridge": "Four-grade MSE", "ListNet": "ListNet", "raw": "Raw MSE",
-               "classify10": "Logistic", "RankNet": "RankNet"}
-    labels = ["Field-adjusted upper-tail", *methods.values()]
-    scores = [adjusted, *table.loc[list(methods), "baseline_hits"]]
-    fig, ax = plt.subplots(figsize=(WIDTH, 2.2))
-    fig.subplots_adjust(left=0.299, right=0.977, bottom=0.235, top=0.98)
-    rows = np.arange(len(labels))[::-1]
-    ax.set_yticks(rows, labels)
-    ax.set_xticks([36, 40, 44, 48, 52])
-    ax.set(xlim=(35, 52.35), ylim=(-0.55, len(rows)-0.45), xlabel="Mean hits per 96 selections")
-    guide(ax, "x")
-    ax.tick_params(axis="y", length=0, pad=5, labelsize=7.8)
-    ax.spines["left"].set_visible(False)
-    ax.get_yticklabels()[0].set_color(TEAL)
-    ax.get_yticklabels()[0].set_fontweight("bold")
-    for i, (y, value) in enumerate(zip(rows, scores)):
-        color = TEAL if i == 0 else INK
-        ax.plot(value, y, "o", color=color, markersize=4.6 if i == 0 else 3.7)
-        ax.annotate(f"{value:.2f}", (value, y), xytext=(4.5, 0), textcoords="offset points",
-                    va="center", color=color, fontsize=7.6, fontweight="bold" if i == 0 else "normal")
-    save(fig, dest, "field-benchmark")
+    precision = pd.read_csv(directory / "shortlist_curve.csv").set_index("k")
+    screening_curves(precision, BENCHMARK_LINES, dest, "field-benchmark")
 
 
 def field_ablation(directory, dest):
-    """Cross raw and upper-tail targets with the same field correction."""
-    controls = pd.read_csv(directory / "controls.csv").query("draw_set == 'original'").set_index(
-        ["method", "comparator"]
-    )
-    pairs = controls.loc[[("raw_adjusted", "raw"), ("adjusted", "upper_tail")]]
-    fig, ax = plt.subplots(figsize=(WIDTH, 2.16))
-    fig.subplots_adjust(left=0.13, right=0.97, bottom=0.19, top=0.82)
-    ax.set(xlim=(-0.24, 1.24), ylim=(44.35, 50.0), ylabel="Mean hits per 96 selections")
-    ax.set_xticks([0, 1], ["Raw fluorescence", "Upper-tail log excess"])
-    ax.set_yticks([45, 46, 47, 48, 49, 50])
-    guide(ax, "y")
-    for column, label, color, marker, style, dy in [
-        ("comparator_hits", "Without field adjustment", INK, "s", "--", -8),
-        ("method_hits", "With field adjustment", TEAL, "o", "-", 7),
-    ]:
-        y = pairs[column].to_numpy()
-        ax.plot([0, 1], y, color=color, linestyle=style, marker=marker, label=label,
-                linewidth=1.55, markersize=4.3, markerfacecolor="white" if dy < 0 else color)
-        for x, value in enumerate(y):
-            ax.annotate(f"{value:.2f}", (x, value), xytext=(0, dy), textcoords="offset points",
-                        ha="center", va="bottom" if dy > 0 else "top", color=color, fontsize=8.0)
-    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=2, frameon=False)
-    save(fig, dest, "field-ablation")
+    precision = pd.read_csv(directory / "shortlist_curve.csv").set_index("k")
+    screening_curves(precision, ABLATION_LINES, dest, "field-ablation")
+
+
+def field_ablation_width(directory, dest):
+    hits = pd.read_csv(directory / "field_ablation_curve.csv").set_index("components")
+    precision = hits.rename(columns={"upper_tail": "Z20", "adjusted": "field_upper_tail"}) * PERCENT_PER_HIT
+    screening_curves(precision, ABLATION_LINES, dest, "field-ablation-width", feature_width=True)
 
 
 def main():
@@ -367,9 +392,12 @@ def main():
     pairing(args.tables, args.figures)
     grade_resolution(args.tables, args.figures)
     field_dir = args.tables / "field_adjustment"
-    if field_dir.is_dir():
+    if (field_dir / "shortlist_curve.csv").is_file():
         field_benchmark(field_dir, args.figures)
         field_ablation(field_dir, args.figures)
+    width_dir = args.tables / "feature_crossover"
+    if (width_dir / "field_ablation_curve.csv").is_file():
+        field_ablation_width(width_dir, args.figures)
 
 
 if __name__ == "__main__":

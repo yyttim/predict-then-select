@@ -41,30 +41,52 @@ def adjust_field_means(target, fields):
     return target - shrink[group] * (means[group] - grand), rho
 
 
-def field_adjusted_slope(x, fluorescence, fields, folds):
-    """Return a ranking slope, training ICC and penalty tuned against unadjusted excess."""
+ABLATION_METHODS = ("raw", "raw_adjusted", "upper_tail", "adjusted")
+
+
+def _field_slopes(x, fluorescence, fields, folds, *, ablation):
     unique_folds = np.unique(folds)
     if len(unique_folds) < 2 or len(np.unique(fields)) != sum(
         len(np.unique(fields[folds == fold])) for fold in unique_folds
     ):
         raise ValueError("Use at least two folds of disjoint training fields")
-    error = np.zeros(len(PENALTIES))
+    count = len(ABLATION_METHODS) if ablation else 1
+    error = np.zeros((len(PENALTIES), count))
     for fold in (*unique_folds, None):
         fit = np.ones(len(x), dtype=bool) if fold is None else folds != fold
-        excess = targets(fluorescence, fluorescence[fit])[0][:, 1]
+        raw, excess = targets(fluorescence, fluorescence[fit])[0].T
         adjusted, rho = adjust_field_means(excess[fit], fields[fit])
+        if ablation:
+            raw_adjusted, _ = adjust_field_means(raw[fit], fields[fit])
+            labels = np.column_stack((raw[fit], raw_adjusted, excess[fit], adjusted))
+            validation_labels = np.column_stack((raw, raw, excess, excess))[~fit]
+        else:
+            labels = adjusted[:, None]
+            validation_labels = excess[~fit, None]
         center = x[fit].mean(0)
-        mean = adjusted.mean()
+        mean = labels.mean(0)
         design = x[fit] - center
         eig, vectors = eigh(design.T @ design / len(design), check_finite=False)
-        covariance = vectors.T @ (design.T @ (adjusted - mean)) / len(design)
+        covariance = vectors.T @ (design.T @ (labels - mean)) / len(design)
         if fold is None:
-            penalty = PENALTIES[error.argmin()]
-            return vectors @ (covariance / (eig + penalty)), rho, penalty
+            penalties = PENALTIES[error.argmin(axis=0)]
+            return vectors @ (covariance / (eig[:, None] + penalties)), rho, penalties
         validation = (x[~fit] - center) @ vectors
         for i, penalty in enumerate(PENALTIES):
-            pred = validation @ (covariance / (eig + penalty)) + mean
-            error[i] += np.square(pred - excess[~fit]).sum()
+            pred = validation @ (covariance / (eig[:, None] + penalty)) + mean
+            error[i] += np.square(pred - validation_labels).sum(axis=0)
+
+
+def field_adjusted_slope(x, fluorescence, fields, folds):
+    """Return a ranking slope, training ICC and penalty tuned against unadjusted excess."""
+    slopes, rho, penalties = _field_slopes(x, fluorescence, fields, folds, ablation=False)
+    return slopes[:, 0], rho, penalties[0]
+
+
+def field_ablation_slopes(x, fluorescence, fields, folds):
+    """Fit raw and upper-tail targets with and without training-field adjustment."""
+    slopes, _, _ = _field_slopes(x, fluorescence, fields, folds, ablation=True)
+    return slopes
 
 
 def marker_result(task):
