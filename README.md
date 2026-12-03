@@ -2,7 +2,7 @@
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v17.1/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
+[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v17.2/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
 
 Which differences in fluorescence should an image model learn when only its top *k* cells can advance to a follow-up assay? We train on one BSCCMNIST preparation and use transmitted-light images to select 96 cells from each of eight marker slides in a second preparation. A hit is a cell in the brightest tenth of its slide by measured fluorescence. Precision@96 is the fraction of selected cells that are hits, averaged equally across the eight markers.
 
@@ -11,6 +11,8 @@ Our readout, **upper-tail regression**, fits the log fluorescence excess above t
 1. **What accounts for a ranking advantage?** At eight components, fitting four grades under MSE accounted for 9.64 of ListNet's 12.24-point lead over raw-intensity MSE. From 192 to 640 components, the two methods differed by at most 1.25 hits per 96. Upper-tail regression had the highest mean at every tested width from 128 onward and reached 59.51% Precision@96 on the full map. [Feature curves](data/feature_crossover/extended_yields.csv) · [Matched labels and losses](data/feature_crossover/encoding_and_loss.csv) · [Projection onto eight features](data/feature_crossover/feature_projection.csv)
 2. **Where does the individual reading help?** At 64 fields and 128 features, keeping the log excess above the cutoff improved Precision@96 by 5.72 points over binary membership at the brightest 20% gate and reduced it by 4.87 points at the brightest 1% gate. Restoring each reading to its own cell after shuffling inside the gate gained 10.34 points at 20%. At 1% the change was −0.77 points (95% interval −2.90 to 1.36). [Matched gates](data/cutoff_curve.csv) · [Pairing experiment](data/grade_permutation.csv)
 3. **How much detail helps?** Membership, two cutoffs and exact log excess yielded 42.00, 45.51 and 47.49 hits per 96. In a separate fixed-penalty fit, four bands weighted by the mean measured excess yielded 47.33 hits, compared with 47.43 for exact readings. Giving training hits and misses their respective mean grades inside the broad gate yielded 45.98 hits. Fitting two disjoint sets of fields gave a correlation of 0.30 for the change in scores from membership to four bands at the broad gate and 0.002 at the extreme gate. [Two-cutoff comparison](data/graded_support/contrasts.csv) · [Calibrated bands](data/graded_support/calibrated_bands.csv) · [Training targets](data/graded_support/target_mass.csv) · [Score changes](data/graded_support/grade_directions.csv)
+
+[Primary screening metrics](data/screening_metrics.csv) and [metrics by training objective](data/objective_families/screening_metrics.csv) report whole-slide Spearman correlation, AUROC, average precision, nDCG@96 and Precision@96. Each marker has equal weight.
 
 ![Mean Precision@96 for upper-tail regression, raw-intensity MSE, four-grade MSE, ListNet, RankNet and the logistic classifier across 11 feature dimensions](figures/paper/screening-gap.png)
 
@@ -36,6 +38,7 @@ Use the smaller [128-component feature bundle](https://github.com/yyttim/predict
 
 ```sh
 python reproduce.py cell-screening-inputs.zip --out reproduced
+python -m checks.screening_metrics cell-screening-inputs.zip --out reproduced
 python -m checks.feature_crossover cell-screening-inputs.zip --out reproduced/feature_crossover
 python -m checks.feature_projection cell-screening-inputs.zip --out reproduced/feature_crossover
 python -m checks.feature_rankers cell-screening-inputs.zip --out reproduced/feature_crossover
