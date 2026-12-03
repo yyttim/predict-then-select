@@ -15,7 +15,7 @@ from checks.listwise_screen import ALL_METHODS, all_slopes
 from reproduce import SEEDS, field_draw, open_bundle, read_marker, ridge_readouts
 
 METHODS = ("broad_membership", "two_cutoffs", "upper_tail", "hit_membership", "raw")
-METRICS = ("spearman", "auroc", "average_precision", "ndcg_at_96", "precision_at_96")
+METRICS = ("spearman", "auroc", "average_precision", "ndcg_at_96", "precision_at_96", "recall_at_96")
 
 
 def hit_labels(fluorescence, ids):
@@ -32,13 +32,16 @@ def metrics(score, ids, hit, fluorescence_ranks, k=96):
         raise ValueError("The screening quota must be within the candidate pool")
     order = np.lexsort((ids, -score))[:k]
     discount = 1 / np.log2(np.arange(2, k + 2))
-    ideal_dcg = discount[: min(k, hit.sum())].sum()
+    total_hits = hit.sum()
+    selected = hit[order]
+    ideal_dcg = discount[: min(k, total_hits)].sum()
     return np.array([
         np.corrcoef(fluorescence_ranks, rankdata(score))[0, 1],
         roc_auc_score(hit, score),
         average_precision_score(hit, score),
-        hit[order] @ discount / ideal_dcg,
-        hit[order].mean(),
+        selected @ discount / ideal_dcg,
+        selected.mean(),
+        selected.sum() / total_hits,
     ])
 
 

@@ -14,11 +14,25 @@ def test_rank_metrics_and_shortlist_ties():
     fluorescence = np.array([5, 2, 4, 3, 1.])
     hit = fluorescence >= 4
     values = metrics(score, ids, hit, rankdata(fluorescence), k=2)
-    np.testing.assert_allclose(values, [spearmanr(score, fluorescence).statistic, 11 / 12, 5 / 6, 1, 1])
+    np.testing.assert_allclose(values, [spearmanr(score, fluorescence).statistic, 11 / 12, 5 / 6, 1, 1, 1])
     ids[1], ids[2] = 0, 1
     new = metrics(score, ids, hit, rankdata(fluorescence), k=2)
     np.testing.assert_allclose(new[:3], values[:3])
-    np.testing.assert_allclose(new[3:], [1 / (1 + 1 / np.log2(3)), .5])
+    np.testing.assert_allclose(new[3:], [1 / (1 + 1 / np.log2(3)), .5, .5])
+
+
+def test_recall_uses_the_hit_count_of_each_slide():
+    precisions, recalls = [], []
+    for n in (20, 40):
+        y = np.arange(n, dtype=float)
+        ids = np.arange(n)
+        hit = hit_labels(y, ids)
+        result = metrics(y, ids, hit, rankdata(y), k=2)
+        precisions.append(result[-2])
+        recalls.append(result[-1])
+    np.testing.assert_allclose(precisions, [1, 1])
+    np.testing.assert_allclose(recalls, [1, .5])
+    assert np.mean(recalls) == .75
 
 
 def test_decile_is_counted_per_slide_with_an_id_tie_break():
