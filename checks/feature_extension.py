@@ -9,13 +9,14 @@ import pandas as pd
 from threadpoolctl import threadpool_limits
 
 from checks.feature_crossover import COMPONENTS
+from checks.field_upper_tail import field_adjusted_slope
 from checks.listmle import listmle_readout
 from checks.listwise_screen import ALL_METHODS, all_slopes
 from reproduce import family_bounds, field_draw, open_bundle, paired_resamples, read_marker, shortlist_hits
 
 
 WIDTHS = (*COMPONENTS, 192, 256, 384, 512, 640)
-METHODS = (*ALL_METHODS, "ListMLE")
+METHODS = (*ALL_METHODS, "ListMLE", "field_upper_tail")
 CONTRASTS = (("Z20", "raw"), ("ordinal_ridge", "raw"),
              ("ListNet", "raw"), ("ListNet", "ordinal_ridge"))
 
@@ -36,7 +37,8 @@ def screen_marker(task):
             x = np.ascontiguousarray(source_x[take, :size])
             slopes = all_slopes(x, labels, folds)
             mle, _ = listmle_readout(x, labels, ids, folds, upper=False)
-            scores = held_x[:, :size] @ np.column_stack((slopes, mle))
+            adjusted, _, _ = field_adjusted_slope(x, labels, source["field"][take], folds)
+            scores = held_x[:, :size] @ np.column_stack((slopes, mle, adjusted))
             orders = np.stack([np.lexsort((held["ids"], -s)) for s in scores.T])
             counts.append(shortlist_hits(gold, orders.astype(np.int32), blocks, draws))
     return np.stack(counts, axis=1)
@@ -49,6 +51,15 @@ def summarize(fits, out):
          for mi, method in enumerate(METHODS)],
         columns=["components", "method", "hits"],
     ).to_csv(out / "extended_yields.csv", index=False)
+    field_gaps = hits[:, :, [-1]] - hits[:, :, :-1]
+    flat = field_gaps.reshape(len(hits), -1)
+    lower, upper = family_bounds(flat)
+    field_table = pd.DataFrame(
+        [(size, control) for size in WIDTHS for control in METHODS[:-1]],
+        columns=["components", "baseline"],
+    )
+    field_table["gain"], field_table["lo"], field_table["hi"] = flat[0], lower, upper
+    field_table.to_csv(out / "field_contrasts.csv", index=False, float_format="%.9g")
     # Each contrast compares a method gap at a wider setting to the same gap at eight.
     rows, differences = [], []
     for wi, size in enumerate(WIDTHS):

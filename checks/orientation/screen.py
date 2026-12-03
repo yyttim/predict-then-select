@@ -51,7 +51,7 @@ def regression_targets(y, reference):
     return targets(y, reference)[0]
 
 
-def fit(views, mean, rows, y, folds, encode=regression_targets):
+def fit(views, mean, rows, y, folds, encode=regression_targets, training_transform=None):
     """Choose both ridge penalties by validation MSE on cell-level predictions."""
     full_labels = encode(y, y)
     errors = np.zeros((2, len(PENALTIES), full_labels.shape[1]))
@@ -60,6 +60,8 @@ def fit(views, mean, rows, y, folds, encode=regression_targets):
         take = rows[train]
         labels = full_labels if f is None else encode(y, y[train])
         response = labels[train]
+        if training_transform is not None:
+            response = training_transform(response, train)
         center_y = response.mean(0)
         weights = []
         for k, x in enumerate((views[0], mean)):

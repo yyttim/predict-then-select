@@ -38,26 +38,27 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
         levels = pd.read_csv(directory / "yields.csv").pivot(index="components", columns="method", values="hits")
         grades = pd.read_csv(directory / "encoding_and_loss.csv").query("contrast == 'ordinal_ridge_minus_raw'").set_index("components")
         upper = pd.read_csv(directory / "upper_tail.csv").set_index("components").hits
-        expected = pd.DataFrame({"Ours": upper, "Raw MSE": levels.raw, "Four-grade MSE": levels.raw + grades.hits,
+        expected = pd.DataFrame({"Upper-tail MSE": upper, "Raw MSE": levels.raw, "Four-grade MSE": levels.raw + grades.hits,
                                  "ListNet": levels.ListNet, "RankNet": levels.RankNet, "Logistic": levels.classify10}) * factor
         expanded = pd.read_csv(directory / "extended_yields.csv").pivot(index="components", columns="method", values="hits")
-        labels = {"Z20": "Ours", "raw": "Raw MSE", "ordinal_ridge": "Four-grade MSE",
+        labels = {"Z20": "Upper-tail MSE", "raw": "Raw MSE", "ordinal_ridge": "Four-grade MSE",
                   "ListNet": "ListNet", "RankNet": "RankNet", "classify10": "Logistic"}
+        labels["field_upper_tail"] = "Field-adjusted (ours)"
         full_expected = expanded[list(labels)].rename(columns=labels) * factor
-        pd.testing.assert_frame_equal(full_expected.loc[expected.index], expected, check_names=False)
+        pd.testing.assert_frame_equal(full_expected.loc[expected.index, expected.columns], expected, check_names=False)
         assert full_expected.index.tolist() == [8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 640]
-        expected = full_expected
+        expected = full_expected.drop(columns="Upper-tail MSE")
         curves = {line.get_label(): line for line in axis.lines}
         assert set(curves) == set(expected.columns) and len(curves) == 6
         x = np.log2(expected.index)
         for name, line in curves.items():
             np.testing.assert_allclose(line.get_xdata(), x)
             np.testing.assert_allclose(line.get_ydata(), expected[name])
-        assert curves["Ours"].get_linewidth() > max(line.get_linewidth() for name, line in curves.items() if name != "Ours")
+        assert curves["Field-adjusted (ours)"].get_linewidth() > max(line.get_linewidth() for name, line in curves.items() if name != "Field-adjusted (ours)")
         assert axis.get_ylim() == (20, 62)
         np.testing.assert_array_equal(axis.get_yticks(), [20, 30, 40, 50, 60])
         assert [t.get_text() for t in axis.get_legend().get_texts()] == [
-            "Ours", "Raw MSE", "Four-grade MSE", "ListNet", "RankNet", "Logistic"
+            "Field-adjusted (ours)", "Raw MSE", "Four-grade MSE", "ListNet", "RankNet", "Logistic"
         ]
         assert not axis.texts and not axis.child_axes
 
@@ -78,7 +79,7 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
         chosen = arm.loc[arm.upper_percent == 20, "graded_hits"].item()
         np.testing.assert_allclose(marked.get_xdata(), [20])
         np.testing.assert_allclose(marked.get_ydata(), [factor * chosen])
-        assert [t.get_text() for t in axis.texts] == ["Ours"]
+        assert [t.get_text() for t in axis.texts] == ["20% gate"]
 
         width_effects = pd.read_csv(tables / "feature_crossover/gate_by_features.csv")
         for bars, gate in zip(feature_axis.containers, (20, 1), strict=True):
@@ -149,11 +150,43 @@ def test_band_resolution_figure_matches_training_labels_and_held_results(tmp_pat
         plt.close(fig)
 
 
-def test_plot_command_writes_the_four_paper_figures(tmp_path, monkeypatch):
+def test_plot_command_writes_all_paper_figures(tmp_path, monkeypatch):
     tables = Path(__file__).resolve().parents[1] / "data"
     monkeypatch.setattr(sys, "argv", ["plot.py", str(tables), str(tmp_path)])
     plot.main()
-    figures = {"screening-gap", "graded-cutoff-sweep", "pairing", "grade-resolution"}
+    figures = {"screening-gap", "graded-cutoff-sweep", "pairing", "grade-resolution",
+               "field-benchmark", "field-ablation"}
     assert {path.name for path in tmp_path.iterdir()} == {
         f"{figure}.{ext}" for figure in figures for ext in ("pdf", "png")
     }
+
+def test_field_benchmark_and_ablation_are_distinct_figures(tmp_path, monkeypatch):
+    directory = Path(__file__).resolve().parents[1] / "data/field_adjustment"
+    charts = {}
+    monkeypatch.setattr(plot, "save", lambda fig, dest, name: charts.update({name: fig}))
+    try:
+        plot.field_benchmark(directory, tmp_path)
+        plot.field_ablation(directory, tmp_path)
+
+        reference = pd.read_csv(directory / "contrasts.csv").query("panel == 'objective'").set_index("baseline")
+        axis = charts["field-benchmark"].axes[0]
+        np.testing.assert_array_equal([t.get_text() for t in axis.get_yticklabels()],
+                                      ["Field-adjusted upper-tail", "Four-grade MSE", "ListNet", "Raw MSE",
+                                       "Logistic", "RankNet"])
+        baseline = reference.loc[["ordinal_ridge", "ListNet", "raw", "classify10", "RankNet"], "baseline_hits"]
+        np.testing.assert_allclose([line.get_xdata()[0] for line in axis.lines],
+                                   [reference.at["raw", "adjusted_hits"], *baseline])
+
+        controls = pd.read_csv(directory / "controls.csv").query("draw_set == 'original'").set_index(
+            ["method", "comparator"]
+        )
+        raw = controls.loc[("raw_adjusted", "raw")]
+        upper = controls.loc[("adjusted", "upper_tail")]
+        axis = charts["field-ablation"].axes[0]
+        assert [t.get_text() for t in axis.get_xticklabels()] == ["Raw fluorescence", "Upper-tail log excess"]
+        before, after = axis.lines
+        np.testing.assert_allclose(before.get_ydata(), [raw.comparator_hits, upper.comparator_hits])
+        np.testing.assert_allclose(after.get_ydata(), [raw.method_hits, upper.method_hits])
+    finally:
+        for fig in charts.values():
+            plt.close(fig)

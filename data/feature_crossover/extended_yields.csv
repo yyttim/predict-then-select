@@ -6,6 +6,7 @@ components,method,hits
 8,ordinal_ridge,38.75
 8,ListNet,41.25
 8,ListMLE,24.0
+8,field_upper_tail,40.875
 16,raw,39.75
 16,classify10,48.25
 16,RankNet,32.0
@@ -13,6 +14,7 @@ components,method,hits
 16,ordinal_ridge,48.25
 16,ListNet,48.875
 16,ListMLE,30.25
+16,field_upper_tail,50.875
 32,raw,47.875
 32,classify10,52.125
 32,RankNet,43.375
@@ -20,6 +22,7 @@ components,method,hits
 32,ordinal_ridge,52.25
 32,ListNet,52.375
 32,ListMLE,38.5
+32,field_upper_tail,52.5
 64,raw,51.625
 64,classify10,52.125
 64,RankNet,48.75
@@ -27,6 +30,7 @@ components,method,hits
 64,ordinal_ridge,54.0
 64,ListNet,52.75
 64,ListMLE,44.0
+64,field_upper_tail,55.0
 96,raw,54.0
 96,classify10,53.625
 96,RankNet,50.5
@@ -34,6 +38,7 @@ components,method,hits
 96,ordinal_ridge,55.0
 96,ListNet,53.875
 96,ListMLE,49.25
+96,field_upper_tail,57.25
 128,raw,55.125
 128,classify10,52.625
 128,RankNet,51.375
@@ -41,6 +46,7 @@ components,method,hits
 128,ordinal_ridge,56.125
 128,ListNet,51.5
 128,ListMLE,48.625
+128,field_upper_tail,57.375
 192,raw,53.875
 192,classify10,52.25
 192,RankNet,50.25
@@ -48,6 +54,7 @@ components,method,hits
 192,ordinal_ridge,55.375
 192,ListNet,52.625
 192,ListMLE,49.625
+192,field_upper_tail,58.125
 256,raw,53.75
 256,classify10,51.5
 256,RankNet,51.5
@@ -55,6 +62,7 @@ components,method,hits
 256,ordinal_ridge,55.25
 256,ListNet,52.75
 256,ListMLE,49.625
+256,field_upper_tail,57.25
 384,raw,53.625
 384,classify10,52.875
 384,RankNet,51.625
@@ -62,6 +70,7 @@ components,method,hits
 384,ordinal_ridge,56.125
 384,ListNet,53.25
 384,ListMLE,50.375
+384,field_upper_tail,57.75
 512,raw,54.25
 512,classify10,52.875
 512,RankNet,51.375
@@ -69,6 +78,7 @@ components,method,hits
 512,ordinal_ridge,55.875
 512,ListNet,53.625
 512,ListMLE,50.875
+512,field_upper_tail,57.875
 640,raw,54.375
 640,classify10,52.875
 640,RankNet,51.375
@@ -76,3 +86,4 @@ components,method,hits
 640,ordinal_ridge,55.75
 640,ListNet,53.625
 640,ListMLE,50.75
+640,field_upper_tail,58.25
