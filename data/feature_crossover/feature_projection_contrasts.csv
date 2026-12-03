@@ -1,0 +1,9 @@
+effect,method,hits,lo,hi
+residual,raw MSE,25.625,20.375,30.875
+projected minus fit8,raw MSE,0,-0.80789356,0.80789356
+residual,four-grade MSE,17.5,12.174901,22.825099
+projected minus fit8,four-grade MSE,-0.125,-1.0479894,0.79798935
+residual,ListNet,14.5,8.9466377,20.053362
+projected minus fit8,ListNet,-4.25,-7.4496585,-1.0503415
+residual difference,raw MSE minus four-grade MSE,8.125,2.7447393,13.505261
+residual difference,raw MSE minus ListNet,11.125,5.1326057,17.117394

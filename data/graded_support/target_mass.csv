@@ -1,0 +1,9 @@
+upper_percent,target,target_mass_on_training_hits_fraction,source_block_hits_per_96,held_hits_per_96
+20,membership,0.502558178,48.084375,42
+20,four_bands,0.817401663,51.759375,47.328125
+20,exact,0.818639772,51.253125,47.428125
+20,hit_group_means,0.818639772,50.828125,45.984375
+1,membership,1,41.771875,38.978125
+1,four_bands,1,36.65625,34.496875
+1,exact,1,36.259375,34.30625
+1,hit_group_means,1,41.771875,38.978125

@@ -1,0 +1,4 @@
+method,fit8_hits,projected8_hits,fit128_hits
+raw MSE,29.5,29.5,55.125
+four-grade MSE,38.75,38.625,56.125
+ListNet,41.25,37.0,51.5

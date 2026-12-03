@@ -2,15 +2,15 @@
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v16.9/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
+[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v17.0/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
 
 Which differences in fluorescence should an image model learn when only its top *k* cells can advance to a follow-up assay? We train on one BSCCMNIST preparation and use transmitted-light images to select 96 cells from each of eight marker slides in a second preparation. A hit is a cell in the brightest tenth of its slide by measured fluorescence. Precision@96 is the fraction of selected cells that are hits, averaged equally across the eight markers.
 
 Our readout, **upper-tail regression**, fits the log fluorescence excess above the cutoff for the brightest 20% of training cells. Cells below the cutoff receive zero. We first compare objectives at six feature counts using all eligible fields, including a logistic classifier trained on top-decile membership. We then isolate what the individual readings contribute on the same 64 labeled fields per marker and 128 features.
 
-1. **What accounts for a ranking advantage?** Upper-tail regression reached 40.10% Precision@96 at eight features and 59.24% at 128, compared with 30.73% and 57.42% for raw-intensity MSE. At eight features, replacing raw fluorescence with four grades under MSE accounted for 9.64 points of ListNet’s 12.24-point lead. Changing the loss on those same grades added 2.60 points. [Upper-tail results](data/feature_crossover/upper_tail.csv) · [Matched labels and losses](data/feature_crossover/encoding_and_loss.csv) · [Other ranking objectives](data/feature_crossover/rank_losses.csv)
+1. **What accounts for a ranking advantage?** Upper-tail regression reached 40.10% Precision@96 at eight features and 59.24% at 128, compared with 30.73% and 57.42% for raw-intensity MSE. At eight features, replacing raw fluorescence with four grades under MSE accounted for 9.64 points of ListNet’s 12.24-point lead. Changing the loss on those same grades added 2.60 points. [Upper-tail results](data/feature_crossover/upper_tail.csv) · [Matched labels and losses](data/feature_crossover/encoding_and_loss.csv) · [Projection onto eight features](data/feature_crossover/feature_projection.csv) · [Other ranking objectives](data/feature_crossover/rank_losses.csv)
 2. **Where does the individual reading help?** At 64 fields and 128 features, keeping the log excess above the cutoff improved Precision@96 by 5.72 points over binary membership at the brightest 20% gate and reduced it by 4.87 points at the brightest 1% gate. Restoring each reading to its own cell after shuffling inside the gate gained 10.34 points at 20%. At 1% the change was −0.77 points (95% interval −2.90 to 1.36). [Matched gates](data/cutoff_curve.csv) · [Pairing experiment](data/grade_permutation.csv)
-3. **How much detail helps?** Membership, two cutoffs and exact log excess yielded 42.00, 45.51 and 47.49 hits per 96. In a separate fixed-penalty fit, four bands weighted by the mean measured excess yielded 47.33 hits, compared with 47.43 for exact readings. Four bands left 51% of the within-gate squared variation in training labels and recovered 98% of the observed gain over membership. [Two-cutoff comparison](data/graded_support/contrasts.csv) · [Calibrated bands](data/graded_support/calibrated_bands.csv)
+3. **How much detail helps?** Membership, two cutoffs and exact log excess yielded 42.00, 45.51 and 47.49 hits per 96. In a separate fixed-penalty fit, four bands weighted by the mean measured excess yielded 47.33 hits, compared with 47.43 for exact readings. Giving training hits and misses their respective mean grades inside the broad gate yielded 45.98 hits. Fitting two disjoint sets of fields gave a correlation of 0.30 for the change in scores from membership to four bands at the broad gate and 0.002 at the extreme gate. [Two-cutoff comparison](data/graded_support/contrasts.csv) · [Calibrated bands](data/graded_support/calibrated_bands.csv) · [Training targets](data/graded_support/target_mass.csv) · [Score changes](data/graded_support/grade_directions.csv)
 
 ![Mean Precision@96 for upper-tail regression, raw-intensity MSE, four-grade MSE, ListNet, RankNet and the logistic classifier across six feature dimensions](figures/paper/screening-gap.png)
 
@@ -31,6 +31,7 @@ Download the [image features and training labels](https://github.com/yyttim/pred
 ```sh
 python reproduce.py cell-screening-inputs.zip --out reproduced
 python -m checks.feature_crossover cell-screening-inputs.zip --out reproduced/feature_crossover
+python -m checks.feature_projection cell-screening-inputs.zip --out reproduced/feature_crossover
 python -m checks.feature_rankers cell-screening-inputs.zip --out reproduced/feature_crossover
 python -m checks.listwise_screen cell-screening-inputs.zip --out reproduced/objective_families
 python -m checks.grade_cutoff cell-screening-inputs.zip --out reproduced/grade_cutoff
@@ -38,6 +39,7 @@ python -m checks.gate_by_features cell-screening-inputs.zip --out reproduced/fea
 python permute_grades.py cell-screening-inputs.zip --out reproduced
 python -m checks.graded_support.study cell-screening-inputs.zip --out reproduced/graded_support
 python -m checks.calibrated_bands cell-screening-inputs.zip --out reproduced/graded_support
+python -m checks.grade_directions cell-screening-inputs.zip --out reproduced/graded_support
 python plot.py reproduced reproduced/figures
 ```
 
