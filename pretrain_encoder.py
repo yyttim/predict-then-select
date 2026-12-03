@@ -1,6 +1,7 @@
 """Recover a source-cocktail encoder and its optical feature map from BSCCMNIST."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -178,7 +179,7 @@ def embeddings(model, images):
     )
 
 
-def fit_map(training):
+def fit_map(training, components=128):
     subset = training[
         np.random.default_rng(442).choice(len(training), 1800, replace=False)
     ]
@@ -199,8 +200,10 @@ def fit_map(training):
     center = expanded.mean(0)
     expanded -= center
     values, vectors = np.linalg.eigh(expanded.T @ expanded / len(expanded))
-    ev = values[::-1][:128]
-    projection = vectors[:, ::-1][:, :128] / np.sqrt(ev + 0.02 * ev.mean())
+    ev = values[::-1]
+    # Fix the original whitening floor so the two widths share their first 128 coordinates.
+    floor = 0.02 * ev[:128].mean()
+    projection = vectors[:, ::-1][:, :components] / np.sqrt(ev[:components] + floor)
     return {
         "center": center,
         "projection": projection,
@@ -213,7 +216,7 @@ def fit_map(training):
     }
 
 
-def fit(data, out, checkpoint, device):
+def fit(data, out, checkpoint, device, components=128):
     with np.load(data) as bank:
         if int(bank["source"]) != 1:
             raise ValueError("Expected cocktail-stained cells from the training preparation")
@@ -260,8 +263,13 @@ def fit(data, out, checkpoint, device):
             },
             out / "encoder1.pt",
         )
-    mapping = fit_map(embeddings(model, images)[eligible])
+    mapping = fit_map(embeddings(model, images)[eligible], components)
+    projection = mapping["projection"]
+    mapping["projection"] = projection[:, :128]
     np.savez_compressed(out / "encoder1.npz", **mapping)
+    if components == 640:
+        np.savez_compressed(out / "encoder1_extension.npz", projection=projection[:, 128:],
+                            base_sha256=hashlib.sha256(mapping["projection"].tobytes()).hexdigest())
     print(
         f"Saved feature map from {eligible.sum()} cocktail-stained training cells",
         flush=True,
@@ -282,6 +290,8 @@ if __name__ == "__main__":
     run.add_argument(
         "--checkpoint", type=Path, help="Skip training and fit a map for these weights"
     )
+    run.add_argument("--components", type=int, choices=(128, 640), default=128,
+                     help="Number of principal components to save from the source cocktail fit")
     run.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
     for command in (prep, run):
         command.add_argument("--out", type=Path, required=True)
@@ -292,4 +302,4 @@ if __name__ == "__main__":
         torch.set_num_threads(3)
         torch.backends.cuda.matmul.allow_tf32 = False
         torch.backends.cudnn.allow_tf32 = False
-        fit(args.data, args.out, args.checkpoint, args.device)
+        fit(args.data, args.out, args.checkpoint, args.device, args.components)

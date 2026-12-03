@@ -46,7 +46,7 @@ def legend(fig, handles, labels):
 
 
 def ranking_precision_figure(precision, dpi=100):
-    """Compare absolute screening precision at six measured feature counts."""
+    """Compare absolute screening precision across measured feature counts."""
     fig, ax = plt.subplots(figsize=(5.5, 3.75), dpi=dpi)
     fig.subplots_adjust(left=0.105, right=0.978, bottom=0.138, top=0.924)
     x = np.log2(precision.index.to_numpy())
@@ -90,11 +90,18 @@ def ranking_precision_figure(precision, dpi=100):
 
 def screening_gap(tables, dest):
     directory = tables / "feature_crossover"
-    hits = pd.read_csv(directory / "yields.csv").pivot(index="components", columns="method", values="hits")
-    grades = pd.read_csv(directory / "encoding_and_loss.csv").query("contrast == 'ordinal_ridge_minus_raw'").set_index("components")
-    ours = pd.read_csv(directory / "upper_tail.csv").set_index("components")["hits"]
-    precision = pd.DataFrame({"Ours": ours, "Raw MSE": hits["raw"], "Four-grade MSE": hits["raw"] + grades["hits"],
-                              "ListNet": hits["ListNet"], "RankNet": hits["RankNet"], "Logistic": hits["classify10"]}) * PERCENT_PER_HIT
+    extension = directory / "extended_yields.csv"
+    if extension.exists():
+        labels = {"Z20": "Ours", "raw": "Raw MSE", "ordinal_ridge": "Four-grade MSE",
+                  "ListNet": "ListNet", "RankNet": "RankNet", "classify10": "Logistic"}
+        hits = pd.read_csv(extension).pivot(index="components", columns="method", values="hits")
+        precision = hits[list(labels)].rename(columns=labels) * PERCENT_PER_HIT
+    else:
+        hits = pd.read_csv(directory / "yields.csv").pivot(index="components", columns="method", values="hits")
+        grades = pd.read_csv(directory / "encoding_and_loss.csv").query("contrast == 'ordinal_ridge_minus_raw'").set_index("components")
+        ours = pd.read_csv(directory / "upper_tail.csv").set_index("components")["hits"]
+        precision = pd.DataFrame({"Ours": ours, "Raw MSE": hits["raw"], "Four-grade MSE": hits["raw"] + grades["hits"],
+                                  "ListNet": hits["ListNet"], "RankNet": hits["RankNet"], "Logistic": hits["classify10"]}) * PERCENT_PER_HIT
     fig, _ = ranking_precision_figure(precision)
     save(fig, dest, "screening-gap")
 

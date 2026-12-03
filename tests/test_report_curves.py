@@ -40,6 +40,13 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
         upper = pd.read_csv(directory / "upper_tail.csv").set_index("components").hits
         expected = pd.DataFrame({"Ours": upper, "Raw MSE": levels.raw, "Four-grade MSE": levels.raw + grades.hits,
                                  "ListNet": levels.ListNet, "RankNet": levels.RankNet, "Logistic": levels.classify10}) * factor
+        expanded = pd.read_csv(directory / "extended_yields.csv").pivot(index="components", columns="method", values="hits")
+        labels = {"Z20": "Ours", "raw": "Raw MSE", "ordinal_ridge": "Four-grade MSE",
+                  "ListNet": "ListNet", "RankNet": "RankNet", "classify10": "Logistic"}
+        full_expected = expanded[list(labels)].rename(columns=labels) * factor
+        pd.testing.assert_frame_equal(full_expected.loc[expected.index], expected, check_names=False)
+        assert full_expected.index.tolist() == [8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 640]
+        expected = full_expected
         curves = {line.get_label(): line for line in axis.lines}
         assert set(curves) == set(expected.columns) and len(curves) == 6
         x = np.log2(expected.index)

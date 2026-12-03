@@ -26,8 +26,25 @@ def project(embeddings, mapping):
     return ((expanded - mapping["center"]) @ mapping["projection"]).astype(np.float32)
 
 
+def load_map(directory, components=128):
+    with np.load(directory / "encoder1.npz") as archive:
+        mapping = dict(archive)
+    if components == 128:
+        return mapping
+    if components != 640:
+        raise ValueError("Choose 128 or 640 image components")
+    base = mapping["projection"]
+    with np.load(directory / "encoder1_extension.npz") as extra:
+        if hashlib.sha256(base.tobytes()).hexdigest() != extra["base_sha256"].item():
+            raise ValueError("The projection extension does not match the base map")
+        mapping["projection"] = np.column_stack((base, extra["projection"]))
+    if mapping["projection"].shape != (640, 640):
+        raise ValueError("Expected a full 640-dimensional projection")
+    return mapping
+
+
 @torch.inference_mode()
-def extract(inputs, out, encoders=None, maps=None):
+def extract(inputs, out, encoders=None, maps=None, components=128):
     out.mkdir(parents=True, exist_ok=True)
     map_dir = maps or encoders or Path(__file__).parent / "data/feature_maps"
     encoder_dir = encoders or inputs
@@ -39,8 +56,7 @@ def extract(inputs, out, encoders=None, maps=None):
         encoder_dir / "encoder1.pt", weights_only=True, map_location="cpu"
     )
     net.load_state_dict(state["state"])
-    with np.load(map_dir / "encoder1.npz") as archive:
-        mapping = dict(archive)
+    mapping = load_map(map_dir, components)
     for batch in (0, 1):
         row_file = f"batch{batch}_rows.npz"
         shutil.copyfile(inputs / row_file, out / row_file)
@@ -48,7 +64,7 @@ def extract(inputs, out, encoders=None, maps=None):
         images = np.load(inputs / f"batch{batch}_images.npy", mmap_mode="r")
         name = f"encoder1_batch{batch}.npy"
         result = np.lib.format.open_memmap(
-            out / name, mode="w+", dtype=np.float32, shape=(len(images), 128)
+            out / name, mode="w+", dtype=np.float32, shape=(len(images), components)
         )
         for i in range(0, len(images), 1024):
             embeddings = []
@@ -95,8 +111,10 @@ if __name__ == "__main__":
     cli.add_argument(
         "--maps", type=Path, help="Override the directory of source projection maps"
     )
+    cli.add_argument("--components", choices=(128, 640), type=int, default=128,
+                     help="Number of saved principal components to extract")
     args = cli.parse_args()
     torch.set_num_threads(3)
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
-    extract(args.inputs, args.out, args.encoders, args.maps)
+    extract(args.inputs, args.out, args.encoders, args.maps, args.components)
