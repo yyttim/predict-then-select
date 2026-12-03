@@ -1,4 +1,4 @@
-"""Rebuild the three report figures from the study tables."""
+"""Rebuild the report figures from the study tables and CD3 training example."""
 
 import argparse
 from pathlib import Path
@@ -199,6 +199,67 @@ def pairing(tables, dest):
     save(fig, dest, "pairing")
 
 
+def grade_resolution(tables, dest):
+    """Illustrate band calibration in one source draw and measure its shortlist effect."""
+    from checks.calibrated_bands import band_targets
+
+    example = Path(__file__).resolve().parent / "notebooks/cd3_screen.npz"
+    with np.load(example) as cells:
+        fluorescence = cells["train_y"]
+    targets, member = band_targets(fluorescence, 20, levels=(4,))
+    order = np.argsort(fluorescence[member])
+    ratio = fluorescence[member][order] / fluorescence[member].min()
+    grouped, exact = targets[member][order].T
+
+    results = pd.read_csv(tables / "graded_support/calibrated_bands.csv")
+    levels = ["1", "2", "4", "8", "16", "exact"]
+    positions = np.array([0, 1, 2, 3, 4, 5.5])
+    fig, (labels, gains) = plt.subplots(1, 2, figsize=(WIDTH, 2.55))
+    fig.subplots_adjust(left=0.091, right=0.982, top=0.76, bottom=0.21, wspace=0.48)
+
+    x = np.r_[0.5, ratio]
+    labels.axvline(1, color=GRID, linewidth=0.8, zorder=0)
+    labels.plot(x, np.r_[0, exact], color=INK, linewidth=1.25, label="Exact reading")
+    labels.step(x, np.r_[0, grouped], where="post", color=TEAL, linewidth=1.55,
+                linestyle="--", label="Four bands")
+    labels.set_xscale("log", base=2)
+    labels.set_xticks([0.5, 1, 2, 4, 8, 16], ["0.5", "1", "2", "4", "8", "16"])
+    labels.minorticks_off()
+    labels.set_xlim(0.5, ratio.max() * 1.03)
+    labels.set_ylim(-0.045, 2.0)
+    labels.set_yticks([0, 1, 2])
+    labels.set_title("CD3 training labels", loc="left")
+    labels.set_xlabel("Fluorescence / cutoff (log scale)")
+    labels.set_ylabel("Normalized label")
+    guide(labels, "y")
+
+    gains.axhline(0, color=GREY, linewidth=0.75)
+    for gate, label, color, marker, linestyle, fill in [
+        (20, "Upper 20%", TEAL, "o", "-", TEAL),
+        (1, "Upper 1%", RUST, "s", "--", "none"),
+    ]:
+        arm = results.loc[results.upper_percent == gate].set_index("resolution").loc[levels]
+        mean = arm.gain_over_one.to_numpy()
+        gains.plot(positions[:-1], mean[:-1], color=color, linewidth=1.1,
+                   linestyle=linestyle)
+        gains.errorbar(positions, mean, yerr=[mean - arm.lo_hits, arm.hi_hits - mean],
+                       fmt=marker, color=color, markerfacecolor=fill,
+                       markersize=3.4, elinewidth=0.8, capsize=2, label=label)
+    gains.set_title("Eight-marker screen", loc="left")
+    gains.set_xticks(positions, ["1", "2", "4", "8", "16", "Exact"])
+    gains.set_xlim(-0.32, 6)
+    gains.set_ylim(-8.5, 8.6)
+    gains.set_yticks([-8, -4, 0, 4, 8])
+    gains.set_xlabel("Bands above the cutoff")
+    gains.set_ylabel("Extra hits per 96")
+    guide(gains, "y")
+    for axis in (labels, gains):
+        axis.legend(loc="lower left", bbox_to_anchor=(-0.02, 1.14), ncol=2,
+                    fontsize=7.0, columnspacing=0.8, handlelength=1.45,
+                    handletextpad=0.42, borderaxespad=0)
+    save(fig, dest, "grade-resolution")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     root = Path(__file__).resolve().parent
@@ -234,6 +295,7 @@ def main():
     screening_gap(args.tables, args.figures)
     cutoff_sweep(args.tables / "grade_cutoff/curves.csv", args.figures)
     pairing(args.tables, args.figures)
+    grade_resolution(args.tables, args.figures)
 
 
 if __name__ == "__main__":

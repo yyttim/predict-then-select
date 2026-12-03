@@ -2,7 +2,7 @@
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v16.8/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
+[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v16.9/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
 
 Which differences in fluorescence should an image model learn when only its top *k* cells can advance to a follow-up assay? We train on one BSCCMNIST preparation and use transmitted-light images to select 96 cells from each of eight marker slides in a second preparation. A hit is a cell in the brightest tenth of its slide by measured fluorescence. Precision@96 is the fraction of selected cells that are hits, averaged equally across the eight markers.
 
@@ -10,13 +10,13 @@ Our readout, **upper-tail regression**, fits the log fluorescence excess above t
 
 1. **What accounts for a ranking advantage?** Upper-tail regression reached 40.10% Precision@96 at eight features and 59.24% at 128, compared with 30.73% and 57.42% for raw-intensity MSE. At eight features, replacing raw fluorescence with four grades under MSE accounted for 9.64 points of ListNet’s 12.24-point lead. Changing the loss on those same grades added 2.60 points. [Upper-tail results](data/feature_crossover/upper_tail.csv) · [Matched labels and losses](data/feature_crossover/encoding_and_loss.csv) · [Other ranking objectives](data/feature_crossover/rank_losses.csv)
 2. **Where does the individual reading help?** At 64 fields and 128 features, keeping the log excess above the cutoff improved Precision@96 by 5.72 points over binary membership at the brightest 20% gate and reduced it by 4.87 points at the brightest 1% gate. Restoring each reading to its own cell after shuffling inside the gate gained 10.34 points at 20%. At 1% the change was −0.77 points (95% interval −2.90 to 1.36). [Matched gates](data/cutoff_curve.csv) · [Pairing experiment](data/grade_permutation.csv)
-3. **How much detail helps?** Binary membership in the brightest 20% yielded 42.00 hits per 96. Adding a second cutoff at the brightest 10% gave 45.51. Keeping the continuous log excess gave 47.49, compared with 45.70 for top-decile membership alone and 45.39 for raw fluorescence. The gain over raw regression was 2.10 hits (95% interval 0.97 to 3.23). [Two-cutoff comparison](data/graded_support/contrasts.csv) · [Paired baselines](data/baselines.csv)
+3. **How much detail helps?** Membership, two cutoffs and exact log excess yielded 42.00, 45.51 and 47.49 hits per 96. In a separate fixed-penalty fit, four bands weighted by the mean measured excess yielded 47.33 hits, compared with 47.43 for exact readings. Four bands left 51% of the within-gate squared variation in training labels and recovered 98% of the observed gain over membership. [Two-cutoff comparison](data/graded_support/contrasts.csv) · [Calibrated bands](data/graded_support/calibrated_bands.csv)
 
 ![Mean Precision@96 for upper-tail regression, raw-intensity MSE, four-grade MSE, ListNet, RankNet and the logistic classifier across six feature dimensions](figures/paper/screening-gap.png)
 
 ## Reproduce
 
-Generate the three paper figures from the included tables with Python 3.13.
+Generate the four paper figures from the included tables with Python 3.13.
 
 ```sh
 python -m pip install -r requirements.txt
@@ -37,12 +37,15 @@ python -m checks.grade_cutoff cell-screening-inputs.zip --out reproduced/grade_c
 python -m checks.gate_by_features cell-screening-inputs.zip --out reproduced/feature_crossover
 python permute_grades.py cell-screening-inputs.zip --out reproduced
 python -m checks.graded_support.study cell-screening-inputs.zip --out reproduced/graded_support
+python -m checks.calibrated_bands cell-screening-inputs.zip --out reproduced/graded_support
 python plot.py reproduced reproduced/figures
 ```
 
+Add `--repeat` to the calibrated-bands command to repeat the analysis on forty new draws of training fields. The candidate slides stay fixed.
+
 The same bundle and `--out` option work with `checks.label_scales` (fluorescence scale), `checks.midpoint` (matched positive cells), `checks.capacity` (selection quota), `checks.reference_gate` (training-defined hit threshold) and `checks.screen_rules` (shortlist exchanges). The [per-marker yields](data/marker_curve.csv) and [exchanged cells](data/screen_rules/rank_exchanges.csv) give the measurements behind the panel averages.
 
-The [four-orientation comparison](data/orientation/readouts.csv) in Appendix B uses 64 labeled fields per marker, 128 image components and 96 places. The first eight rows reproduce the appendix table. Unpack the [orientation features](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v15.2/cell-screening-views.zip) and use the directory containing their manifest.
+The [four-orientation comparison](data/orientation/readouts.csv) in Appendix B uses 64 labeled fields per marker, 128 image components and 96 places. The first eight rows reproduce the appendix table. [Paired decision-loss contrasts](data/orientation/decision_contrasts.csv) compare the precision ramp and SPO+ with MSE on the same binary hit labels. Unpack the [orientation features](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v15.2/cell-screening-views.zip) and use the directory containing their manifest.
 
 ```sh
 python -m pip install -r checks/decision/requirements.txt

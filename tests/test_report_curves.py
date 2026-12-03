@@ -105,11 +105,48 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
             plt.close(figure)
 
 
-def test_plot_command_writes_the_three_paper_figures(tmp_path, monkeypatch):
+def test_band_resolution_figure_matches_training_labels_and_held_results(tmp_path, monkeypatch):
+    root = Path(__file__).resolve().parents[1]
+    rendered = {}
+    monkeypatch.setattr(plot, "save", lambda fig, dest, name: rendered.update({name: fig}))
+    plot.grade_resolution(root / "data", tmp_path)
+    fig = rendered["grade-resolution"]
+    try:
+        labels, gains = fig.axes
+        with np.load(root / "notebooks/cd3_screen.npz") as cells:
+            y = np.sort(cells["train_y"].astype(float))
+        members = y[y >= y[-int(np.ceil(0.20 * len(y)))]]
+        ratio = members / members[0]
+        excess = np.log(ratio)
+        excess /= excess.mean()
+        bins = 4 * np.searchsorted(members, members, side="left") // len(members)
+        means = np.bincount(bins, weights=excess) / np.bincount(bins)
+        curves = {line.get_label(): line for line in labels.lines}
+        np.testing.assert_allclose(curves["Exact reading"].get_xdata(), np.r_[0.5, ratio])
+        np.testing.assert_allclose(curves["Exact reading"].get_ydata(), np.r_[0.0, excess])
+        np.testing.assert_allclose(curves["Four bands"].get_ydata(), np.r_[0.0, means[bins]])
+        assert curves["Four bands"].get_drawstyle() == "steps-post"
+
+        data = pd.read_csv(root / "data/graded_support/calibrated_bands.csv")
+        for bars, gate in zip(gains.containers, [20, 1], strict=True):
+            arm = data.loc[data.upper_percent == gate].set_index("resolution")
+            arm = arm.loc[["1", "2", "4", "8", "16", "exact"]]
+            points, _, (intervals,) = bars.lines
+            expected = arm.hits_per_96 - arm.at["1", "hits_per_96"]
+            np.testing.assert_allclose(points.get_ydata(), expected, atol=1e-8)
+            np.testing.assert_allclose(
+                np.asarray(intervals.get_segments())[:, :, 1],
+                arm[["lo_hits", "hi_hits"]],
+            )
+    finally:
+        plt.close(fig)
+
+
+def test_plot_command_writes_the_four_paper_figures(tmp_path, monkeypatch):
     tables = Path(__file__).resolve().parents[1] / "data"
     monkeypatch.setattr(sys, "argv", ["plot.py", str(tables), str(tmp_path)])
     plot.main()
-    figures = {"screening-gap", "graded-cutoff-sweep", "pairing"}
+    figures = {"screening-gap", "graded-cutoff-sweep", "pairing", "grade-resolution"}
     assert {path.name for path in tmp_path.iterdir()} == {
         f"{figure}.{ext}" for figure in figures for ext in ("pdf", "png")
     }

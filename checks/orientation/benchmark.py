@@ -18,7 +18,14 @@ from checks.orientation.encodings import (
 from checks.orientation.rankers import RANKERS, fit_rankers
 from checks.orientation.refit_controls import fit_listnet, fit_logistic
 from checks.orientation.screen import fit, validate, view_bank
-from reproduce import SEEDS, field_draw, open_bundle, paired_resamples, shortlist_hits
+from reproduce import (
+    SEEDS,
+    family_bounds,
+    field_draw,
+    open_bundle,
+    paired_resamples,
+    shortlist_hits,
+)
 
 
 METHODS = (
@@ -145,6 +152,22 @@ def write_results(out, panel, calibration):
         columns=["target", "control", "gain_pp", "lo_pp", "hi_pp"],
     )
     interval.to_csv(out / "upper_tail_contrast.csv", index=False, float_format="%.8g")
+
+    # Hold the hit labels, quota and source folds fixed across the three losses.
+    decision_methods = ("ramp_topk", "spo_uniform")
+    baseline = panel[:, [METHODS.index("binary_10")]]
+    selected = [METHODS.index(method) for method in decision_methods]
+    gains = (panel[:, selected] - baseline) * (100 / 96)
+    lower, upper = family_bounds(gains)
+    pd.DataFrame(
+        {
+            "method": decision_methods,
+            "reference": "binary_10",
+            "gain_pp": gains[0],
+            "lo_pp": lower,
+            "hi_pp": upper,
+        }
+    ).to_csv(out / "decision_contrasts.csv", index=False, float_format="%.8g")
 
 
 def main():

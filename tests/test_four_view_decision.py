@@ -76,3 +76,30 @@ def test_spo_uses_one_list_per_view_and_a_joint_zero_certificate():
     collapsed = FourViewMajorant([(v + mirrored) / 2], labels, 1)
     assert shared.can_certify_zero(shared.spo_anchor())
     assert not collapsed.can_certify_zero(collapsed.spo_anchor())
+
+
+def test_shortlist_losses_share_hit_label_reference_and_interval_family(tmp_path):
+    import pandas as pd
+
+    from checks.orientation.benchmark import METHODS, write_results
+
+    rng = np.random.default_rng(845)
+    hits = rng.uniform(18, 60, (101, len(METHODS)))
+    write_results(tmp_path, hits, np.linspace(0, 3, 100))
+    results = pd.read_csv(tmp_path / "decision_contrasts.csv")
+    assert results["method"].tolist() == ["ramp_topk", "spo_uniform"]
+    assert (results["reference"] == "binary_10").all()
+    scores = {m: hits[:, METHODS.index(m)] for m in METHODS}
+    differences = np.column_stack(
+        [(scores[m] - scores["binary_10"]) / 0.96 for m in results["method"]]
+    )
+    se = differences[1:].std(axis=0, ddof=1)
+    critical = np.quantile(
+        np.max(np.abs(differences[1:] - differences[0]) / se, axis=1), 0.95
+    )
+    expected = np.column_stack(
+        (differences[0], differences[0] - critical * se, differences[0] + critical * se)
+    )
+    np.testing.assert_allclose(
+        results[["gain_pp", "lo_pp", "hi_pp"]], expected, rtol=1e-7
+    )

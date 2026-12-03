@@ -1,0 +1,3 @@
+method,reference,gain_pp,lo_pp,hi_pp
+ramp_topk,binary_10,-5.7356771,-7.907277,-3.5640771
+spo_uniform,binary_10,-10.665814,-12.869828,-8.4618013
