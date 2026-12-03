@@ -2,7 +2,7 @@
 
 Yuntian Yang and Yiyang Zhang · MIT 9.520 · Project 48
 
-[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v16.7/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
+[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v16.8/notebooks/cell_screening.ipynb) · [Study figures](figures/paper)
 
 Which differences in fluorescence should an image model learn when only its top *k* cells can advance to a follow-up assay? We train on one BSCCMNIST preparation and use transmitted-light images to select 96 cells from each of eight marker slides in a second preparation. A hit is a cell in the brightest tenth of its slide by measured fluorescence. Precision@96 is the fraction of selected cells that are hits, averaged equally across the eight markers.
 
@@ -12,7 +12,7 @@ Our readout, **upper-tail regression**, fits the log fluorescence excess above t
 2. **Where does the individual reading help?** At 64 fields and 128 features, keeping the log excess above the cutoff improved Precision@96 by 5.72 points over binary membership at the brightest 20% gate and reduced it by 4.87 points at the brightest 1% gate. Restoring each reading to its own cell after shuffling inside the gate gained 10.34 points at 20%. At 1% the change was −0.77 points (95% interval −2.90 to 1.36). [Matched gates](data/cutoff_curve.csv) · [Pairing experiment](data/grade_permutation.csv)
 3. **How much detail helps?** Binary membership in the brightest 20% yielded 42.00 hits per 96. Adding a second cutoff at the brightest 10% gave 45.51. Keeping the continuous log excess gave 47.49, compared with 45.70 for top-decile membership alone and 45.39 for raw fluorescence. The gain over raw regression was 2.10 hits (95% interval 0.97 to 3.23). [Two-cutoff comparison](data/graded_support/contrasts.csv) · [Paired baselines](data/baselines.csv)
 
-![Mean Precision@96 for upper-tail regression (Ours), raw-intensity MSE, four-grade MSE, ListNet and RankNet across six feature counts](figures/paper/screening-gap.png)
+![Mean Precision@96 for upper-tail regression, raw-intensity MSE, four-grade MSE, ListNet, RankNet and the logistic classifier across six feature dimensions](figures/paper/screening-gap.png)
 
 ## Reproduce
 
@@ -24,14 +24,15 @@ python plot.py data reproduced/figures
 ```
 
 <details>
-<summary>Refit the screening models</summary>
+<summary>Refit the models and reproduce the reported comparisons</summary>
 
-Download [cell-screening-inputs.zip](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v15.2/cell-screening-inputs.zip) for the source and candidate image features, fluorescence measurements and field IDs. These refits run on CPU.
+Download the [image features and training labels](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v15.2/cell-screening-inputs.zip). The fixed-feature analyses run on CPU.
 
 ```sh
-python reproduce.py cell-screening-inputs.zip --out reproduced/primary
+python reproduce.py cell-screening-inputs.zip --out reproduced
 python -m checks.feature_crossover cell-screening-inputs.zip --out reproduced/feature_crossover
 python -m checks.feature_rankers cell-screening-inputs.zip --out reproduced/feature_crossover
+python -m checks.listwise_screen cell-screening-inputs.zip --out reproduced/objective_families
 python -m checks.grade_cutoff cell-screening-inputs.zip --out reproduced/grade_cutoff
 python -m checks.gate_by_features cell-screening-inputs.zip --out reproduced/feature_crossover
 python permute_grades.py cell-screening-inputs.zip --out reproduced
@@ -39,7 +40,20 @@ python -m checks.graded_support.study cell-screening-inputs.zip --out reproduced
 python plot.py reproduced reproduced/figures
 ```
 
-The [study data and model assets](https://github.com/yyttim/predict-then-select/releases/tag/screening-study-v15.2) also include the cell images, encoder and feature projection. The [additional four-orientation benchmarks](data/orientation/readout_comparison.csv) compare regression, classification, ranking and direct decision losses separately.
+The same bundle and `--out` option work with `checks.label_scales` (fluorescence scale), `checks.midpoint` (matched positive cells), `checks.capacity` (selection quota), `checks.reference_gate` (training-defined hit threshold) and `checks.screen_rules` (shortlist exchanges). The [per-marker yields](data/marker_curve.csv) and [exchanged cells](data/screen_rules/rank_exchanges.csv) give the measurements behind the panel averages.
+
+The [four-orientation comparison](data/orientation/readouts.csv) in Appendix B uses 64 labeled fields per marker, 128 image components and 96 places. The first eight rows reproduce the appendix table. Unpack the [orientation features](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v15.2/cell-screening-views.zip) and use the directory containing their manifest.
+
+```sh
+python -m pip install -r checks/decision/requirements.txt
+python -m checks.orientation.benchmark cell-screening-inputs.zip path/to/feature-views --out reproduced/orientation
+```
+
+The [image and encoder bundle](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v15.2/cell-screening-images.zip) and [encoder training data](https://github.com/yyttim/predict-then-select/releases/download/screening-study-v15.2/encoder-training.npz) support the network experiments. Recount the [validation-selected fine-tuning results](data/early_stopping/contrasts.csv) from the saved ranked cells:
+
+```sh
+python -m checks.early_stopping.evaluate report data/early_stopping/shortlists.npz reproduced/early_stopping
+```
 
 </details>
 

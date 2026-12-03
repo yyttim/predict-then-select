@@ -1,35 +1,16 @@
-"""Refit the five four-view controls and screen the held-out cells."""
-
-import argparse
-from concurrent.futures import ProcessPoolExecutor
-from pathlib import Path
+"""Four-orientation classifiers and top-one ListNet readouts."""
 
 import numpy as np
-import pandas as pd
 from scipy.linalg import eigh
 from scipy.optimize import minimize
 from scipy.special import expit, logsumexp, softmax
-from threadpoolctl import threadpool_limits
 
-from checks.capacity import pool_cutoffs, ranked_precision
-from checks.listnet import loss as listnet_loss
+from checks.listnet import loss as top_one_loss
 from checks.listnet import relevance_levels
 from checks.objective_families import targets
-from checks.orientation.screen import fit as fit_ridge
-from checks.orientation.screen import validate, view_bank
-from checks.ranknet import PENALTIES as PAIR_PENALTIES
-from checks.ranknet import PairLogistic, train_path
+from checks.ranknet import gate
 from checks.targets import LOGIT_GRID
-from reproduce import (
-    N_BOOT,
-    PENALTIES,
-    SEEDS,
-    field_draw,
-    open_bundle,
-    paired_resamples,
-)
-
-METHODS = ("raw", "classify10", "ListNet", "RankNet", "Z20")
+from reproduce import PENALTIES
 
 
 def binary_loss(theta, x, y, penalty):
@@ -77,150 +58,70 @@ def category_path(
         yield i, basis @ w, bias
 
 
-def classification_and_ranking(views, mean, y, folds):
-    """Fit on the expanded views and validate one mean score per source cell."""
-    logit_error = np.zeros(len(LOGIT_GRID))
-    list_error = np.zeros(len(PENALTIES))
-    pair_error = np.zeros(len(PAIR_PENALTIES))
-    for fold in (*np.unique(folds), None):
-        final = fold is None
-        train = np.ones(len(y), dtype=bool) if final else folds != fold
-        design = np.concatenate([v[train] for v in views])
+def fit_logistic(views, mean, y, folds):
+    """Fit the logistic loss on the four views, selecting its penalty on cell-level scores."""
+    errors = np.zeros(len(LOGIT_GRID))
+    for split in (*np.unique(folds), None):
+        train = folds != split if split is not None else np.ones(len(y), dtype=bool)
         _, high = targets(y, y[train])
-        levels = relevance_levels(y, y[train])
-        binary = np.tile(high[train].astype(float), len(views))
-        probabilities = softmax(np.tile(levels[train], len(views)))
-        mean_x = design.mean(0)
-        centered = design - mean_x
-        eigen, basis = eigh(centered.T @ centered / len(design), check_finite=False)
+        labels = np.tile(high[train].astype(float), len(views))
+        design = np.concatenate([x[train] for x in views])
+        center = design.mean(axis=0)
+        centered = design - center
+        eig, basis = eigh(centered.T @ centered / len(design), check_finite=False)
         rotated = centered @ basis
-        held = mean[~train] - mean_x
-        prevalence = binary.mean()
+        prevalence = labels.mean()
         n_high = high[train].sum()
-        bias = (
-            np.log(prevalence / (1 - prevalence))
-            if 0 < prevalence < 1
-            else np.log((n_high + 0.5) / (train.sum() - n_high + 0.5))
-        )
-        logit_grid = [logit_error.argmin()] if final else range(len(LOGIT_GRID))
-        for i, w, b in category_path(
-            rotated,
-            eigen,
-            basis,
-            binary,
-            binary_loss,
-            LOGIT_GRID,
-            logit_grid,
-            prevalence,
-            bias,
+        if 0 < prevalence < 1:
+            bias = np.log(prevalence / (1 - prevalence))
+        else:
+            bias = np.log((n_high + 0.5) / (train.sum() - n_high + 0.5))
+        grid = [errors.argmin()] if split is None else range(len(LOGIT_GRID))
+        for i, slope, intercept in category_path(
+            rotated, eig, basis, labels, binary_loss, LOGIT_GRID, grid, prevalence, bias
         ):
-            if final:
-                logistic = w
-            else:
-                score = held @ w + b
-                logit_error[i] += (np.logaddexp(0, score) - high[~train] * score).sum()
-        list_grid = [list_error.argmin()] if final else np.argsort(-PENALTIES)
-        for i, w, _ in category_path(
-            rotated,
-            eigen,
-            basis,
-            probabilities,
-            listnet_loss,
-            PENALTIES,
-            list_grid,
-            prevalence,
-            0.0,
-        ):
-            if final:
-                listnet = w
-            else:
-                score = held @ w
-                list_error[i] += logsumexp(score) - softmax(levels[~train]) @ score
-        pairs = PairLogistic(np.tile(y[train], len(views)))
-        if final:
-            ranknet = train_path(design, pairs, [PAIR_PENALTIES[pair_error.argmin()]])[
-                :, 0
-            ]
-            return logistic, listnet, ranknet
-        valid_pairs = PairLogistic(y[~train])
-        if valid_pairs.count:
-            scores = mean[~train] @ train_path(design, pairs, PAIR_PENALTIES)
-            pair_error += len(held) * np.array([valid_pairs(s)[0] for s in scores.T])
+            if split is None:
+                return slope
+            score = (mean[~train] - center) @ slope + intercept
+            errors[i] += (np.logaddexp(0, score) - high[~train] * score).sum()
+    raise ValueError("A source sample with spatial folds is required")
 
 
-def refit_marker(task):
-    root, features, marker_index, marker, budget = task
-    with threadpool_limits(1):
-        views, mean, cells = view_bank(root, features, 1, marker_index)
-        held_views, held_mean, held = view_bank(root, features, 0, marker_index)
-        del held_views
-        gold = np.lexsort((held["ids"], -held["fluorescence"]))
-        ranks = np.argsort(gold)
-        blocks, copies, weights = paired_resamples(held, 1, marker_index, len(SEEDS))
-        _, boundary, remainder = pool_cutoffs(gold, blocks, copies)
-        quota = np.full((len(copies), 1), 96, dtype=np.int32)
-        full = budget < 0 or budget >= np.unique(cells["field"][cells["fit"]]).size
-        rows = []
-        panel = np.zeros((N_BOOT + 1, len(METHODS)))
-        for i, seed in enumerate([103] if full else SEEDS):
-            take, folds = field_draw(
-                cells, int(seed), marker_index, None if full else budget
-            )
-            y = cells["fluorescence"][take]
-            _, ridge = fit_ridge(views, mean, np.flatnonzero(take), y, folds)
-            logit, listnet, ranknet = classification_and_ranking(
-                [v[take] for v in views], mean[take], y, folds
-            )
-            scores = held_mean @ np.column_stack(
-                (ridge[:, 0], logit, listnet, ranknet, ridge[:, 1])
-            )
-            order = np.stack([np.lexsort((held["ids"], -s)) for s in scores.T])
-            precision = ranked_precision(
-                blocks[order], ranks[order], copies, quota, boundary, remainder
-            )
-            hits = np.rint(precision[:, :, 0] * 96 / 100)
-            panel += hits if full else weights[:, i, None] * hits
-            rows.append((1, marker, budget, int(seed), *hits[0].astype(int)))
-    return rows, panel
+def bounded_excess(y, reference):
+    """Calibrate log excess by its mean above the training cutoff."""
+    cutoff = gate(reference)
+    log_cut = np.log(max(cutoff, 0.001))
+    positive = np.log(np.maximum(reference[reference > cutoff], 0.001)) - log_cut
+    positive = positive[positive > 0]
+    if not len(positive):
+        return np.zeros(len(y))
+    magnitude = np.maximum(0, np.log(np.maximum(y, 0.001)) - log_cut)
+    return -np.expm1(-magnitude / positive.mean())
 
 
-def main():
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("inputs", type=Path)
-    cli.add_argument(
-        "views", type=Path, help="Directory generated by checks.orientation.encode"
-    )
-    cli.add_argument("--out", type=Path, required=True)
-    cli.add_argument(
-        "--fields", type=int, nargs="+", choices=(16, 64, -1), default=[16, 64, -1]
-    )
-    cli.add_argument("--jobs", type=int, default=4)
-    args = cli.parse_args()
-    args.out.mkdir(parents=True, exist_ok=True)
-    per_list = []
-    panels = []
-    with (
-        open_bundle(args.inputs) as (root, markers),
-        ProcessPoolExecutor(max_workers=args.jobs) as pool,
-    ):
-        validate(root, args.views)
-        for budget in args.fields:
-            tasks = [(root, args.views, j, m, budget) for j, m in enumerate(markers)]
-            pieces = []
-            for rows, panel in pool.map(refit_marker, tasks):
-                per_list.extend(rows)
-                pieces.append(panel)
-            panels.append(np.mean(pieces, axis=0))
-    pd.DataFrame(
-        per_list, columns=["source", "marker", "fields", "seed", *METHODS]
-    ).to_csv(args.out / "lists.csv", index=False)
-    np.savez_compressed(
-        args.out / "paired_hits.npz",
-        hits=np.stack(panels, axis=1),
-        methods=METHODS,
-        fields=args.fields,
-    )
-
-
-if __name__ == "__main__":
-    main()
+def fit_listnet(views, mean, y, folds):
+    """Fit identical four-view models to four grades or bounded log excess."""
+    errors = np.zeros((2, len(PENALTIES)))
+    for fold in (*np.unique(folds), None):
+        train = folds != fold if fold is not None else np.ones(len(y), dtype=bool)
+        reference = y[train]
+        labels = (relevance_levels(y, reference), 3 * bounded_excess(y, reference))
+        design = np.vstack([v[train] for v in views])
+        center = design.mean(axis=0)
+        x = np.ascontiguousarray(design - center)
+        eigen, basis = eigh(x.T @ x / len(x), check_finite=False)
+        rotated = x @ basis
+        weights = []
+        for i, label in enumerate(labels):
+            targets = softmax(np.tile(label[train], len(views)))
+            path = [errors[i].argmin()] if fold is None else np.argsort(-PENALTIES)
+            for j, w, _ in category_path(
+                rotated, eigen, basis, targets, top_one_loss, PENALTIES, path, 1.0, 0.0
+            ):
+                if fold is None:
+                    weights.append(w)
+                else:
+                    scores = (mean[~train] - center) @ w
+                    errors[i, j] += logsumexp(scores) - softmax(label[~train]) @ scores
+        if fold is None:
+            return np.column_stack(weights)

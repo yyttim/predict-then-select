@@ -1,9 +1,3 @@
-source,upper_pct,scale,hits96
-1,20,binary,42
-1,20,log,47.490625
-1,20,raw,46.978125
-1,20,percentile,47.103125
-1,1,binary,38.978125
-1,1,log,34.30625
-1,1,raw,34.225
-1,1,percentile,35.91875
+upper_percent,membership_hits,log_excess_hits,raw_excess_hits,percentile_excess_hits,raw_intensity_hits
+20,42.0,47.490625,46.978125,47.103125,45.390625
+1,38.978125,34.30625,34.225,35.91875,45.390625

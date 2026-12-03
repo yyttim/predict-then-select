@@ -104,14 +104,33 @@ def summarize(fits, out):
     np.savez_compressed(
         out / "quota_resamples.npz", precision=means, methods=TARGETS, percent=FRACTIONS
     )
-    rows = [
-        (1, method, pct, means[0, j, k])
-        for j, method in enumerate(TARGETS)
-        for k, pct in enumerate(FRACTIONS)
-    ]
-    pd.DataFrame(
-        rows, columns=["source", "method", "selected_fraction", "precision_pp"]
-    ).to_csv(out / "quota_yields.csv", index=False)
+    broad = means[:, 1] - means[:, 0]
+    extreme = means[:, 3] - means[:, 2]
+    pairs = []
+    # Fixed max-t calibrations from the original paired quota comparisons.
+    for q, effects, critical in [
+        (20, broad, 2.5280192378476913),
+        (1, extreme, 2.5095688432443404),
+        (None, broad - extreme, 2.5624713122292446),
+    ]:
+        margin = critical * effects[1:].std(axis=0, ddof=1)
+        table = pd.DataFrame(
+            {
+                "source": 1,
+                "selected_fraction": [f"{pct}%" for pct in FRACTIONS],
+                "change_in_precision_pp": effects[0],
+                "lo": effects[0] - margin,
+                "hi": effects[0] + margin,
+            }
+        )
+        if q is None:
+            table.to_csv(out / "selection_size.csv", index=False, float_format="%.8g")
+        else:
+            table.insert(2, "training_upper_percent", q)
+            pairs.append(table)
+    pd.concat(pairs, ignore_index=True).to_csv(
+        out / "selection_size_gains.csv", index=False, float_format="%.8g"
+    )
 
 
 def main():

@@ -2,11 +2,9 @@ import numpy as np
 from scipy.optimize import approx_fprime
 
 from checks.listmle import listmle_readout
-from checks.listnet import listnet_readout
 from checks.orientation.rankers import fit_rankers, losses
 from checks.ranknet import fit_ranknet
 from checks.ranksvm import fit_ranksvm
-from reproduce import PENALTIES
 
 
 def test_list_losses_average_distinct_cells_in_each_orientation():
@@ -15,7 +13,7 @@ def test_list_losses_average_distinct_cells_in_each_orientation():
     scores = np.random.default_rng(76).normal(size=4 * len(y))
     four = losses(y, ids, y, 4)
     one = losses(y, ids, y, 1)
-    for j in (4, 5, 7):
+    for j in (4, 5):
         value, grad = four[j](scores)
         view_losses = [one[j](s)[0] for s in scores.reshape(4, -1)]
         np.testing.assert_allclose(value, np.mean(view_losses))
@@ -38,8 +36,6 @@ def test_identical_views_recover_the_original_rankers():
         fit_ranksvm(x, y, folds, upper=True),
         listmle_readout(x, y, ids, folds, upper=False),
         listmle_readout(x, y, ids, folds, upper=True),
-        fit_ranknet(x, y, folds, upper=False),
-        listnet_readout(x, y, folds, PENALTIES),
     ]
     slopes = fit_rankers([x] * 4, x, y, ids, folds)
     for column, (single, _) in enumerate(reference):

@@ -6,7 +6,7 @@ from scipy.optimize import minimize
 
 pytest.importorskip("clarabel")
 from .loss import ramp_loss
-from .spo import fit, fit_candidate, loss, negative_only, terminal_direction
+from .spo import fit, loss
 
 
 def explicit_spo(predicted_reward, labels, k):
@@ -58,16 +58,3 @@ def test_certified_constant_score_is_exact():
     w, _, zero = fit(x, y, 1, 0.1)
     assert zero
     np.testing.assert_array_equal(w, [0.0])
-
-
-def test_large_penalty_preserves_ranking_on_negative_only_face():
-    x = np.array([[1.0], [1.2], [2.0], [0.0], [-0.3], [-1.0], [-2.0]])
-    y = np.array([1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0])
-    first = fit(x, y, 2, 10)[0]
-    second = fit(x, y, 2, 100)[0]
-    assert negative_only(x @ first, y, 2)
-    assert negative_only(x @ second, y, 2)
-    np.testing.assert_allclose(first, second * 10, atol=1e-7)
-    terminal = terminal_direction(x, y, 2)
-    scaled = fit_candidate(x, y, 2, 100, terminal)[0]
-    np.testing.assert_allclose(scaled, second, atol=1e-8)

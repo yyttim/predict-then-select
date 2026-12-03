@@ -1,7 +1,6 @@
 """Simultaneous contrasts for the 64-field, eight-marker screen."""
 
 import json
-from itertools import combinations
 from pathlib import Path
 
 import numpy as np
@@ -85,29 +84,3 @@ def write_summary(scores, markers, cutoffs, out):
             "hi": hi,
         }
     ).sort_values("marker").to_csv(out / "markers.csv", index=False)
-
-    pairs = list(combinations(range(len(markers)), 2))
-    keep = np.ones((len(markers), len(pairs)))
-    for i, (first, second) in enumerate(pairs):
-        keep[[first, second], i] = 0
-    keep /= len(markers) - 2
-    records = []
-    for label, values in (("gain20", wide), ("gain1", narrow), ("interaction", change)):
-        panel = values @ keep
-        lo, hi = bounds(panel, f"omit_two_{label}")
-        for i, (first, second) in enumerate(pairs):
-            records.append(
-                (1, markers[first], markers[second], label, panel[0, i], lo[i], hi[i])
-            )
-    pd.DataFrame(
-        records,
-        columns=[
-            "source",
-            "omitted_1",
-            "omitted_2",
-            "contrast",
-            "hits_per_96",
-            "lo",
-            "hi",
-        ],
-    ).to_csv(out / "six_marker_panels.csv", index=False)

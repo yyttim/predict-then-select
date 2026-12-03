@@ -1,26 +1,10 @@
-"""Fit regression, classification and pairwise ranking on matched cell screens."""
+"""Fit pointwise readouts to training-defined fluorescence targets."""
 
 import numpy as np
 from scipy.linalg import eigh
-from scipy.stats import rankdata
-from threadpoolctl import threadpool_limits
 
-from checks.capacity import pool_cutoffs, ranked_precision
-from checks.ranknet import fit_ranknet
 from checks.targets import LOGIT_GRID, logistic_path
-from reproduce import (
-    N_BOOT,
-    PENALTIES,
-    SEEDS,
-    field_draw,
-    paired_resamples,
-    read_marker,
-)
-
-DIMENSIONS = (8, 128)
-FIELD_BUDGETS = (16, 64, 256, 1024, -1)
-METHODS = ("raw", "classify10", "RankNet", "RankNet20", "Z20")
-CONVENTIONAL = ("raw", "classify10", "RankNet")
+from reproduce import PENALTIES
 
 
 def targets(y, reference):
@@ -62,48 +46,3 @@ def pointwise_slopes(x, y, folds):
         for i, (slope, bias) in enumerate(fits):
             score = x[~train] @ slope + bias
             logistic_error[i] += np.sum(np.logaddexp(0, score) - binary[~train] * score)
-
-
-def family_slopes(x, y, folds):
-    raw, logistic, graded = pointwise_slopes(x, y, folds)
-    all_pairs, _ = fit_ranknet(x, y, folds)
-    upper_pairs, _ = fit_ranknet(x, y, folds, upper=True)
-    return np.column_stack([raw, logistic, all_pairs, upper_pairs, graded])
-
-
-def screen(task, methods=METHODS, fit=family_slopes):
-    root, marker, budget = task
-    source = 1
-    x, train = read_marker(root, 1, marker)
-    test, held = read_marker(root, 0, marker)
-    gold = np.lexsort((held["ids"], -held["fluorescence"]))
-    rank = np.argsort(gold)
-    block, draws, weights = paired_resamples(held, source, marker, len(SEEDS))
-    _, boundary, remainder = pool_cutoffs(gold, block, draws)
-    quota = np.full((N_BOOT + 1, 1), 96, dtype=np.int32)
-    n_fields = len(np.unique(train["field"][train["fit"]]))
-    full = budget < 0 or budget >= n_fields
-    panel = np.zeros((N_BOOT + 1, len(DIMENSIONS), len(methods)))
-    correlations = []
-    truth_ranks = rankdata(held["fluorescence"])
-    seeds = [103] if full else SEEDS
-    with threadpool_limits(1):
-        for i, seed in enumerate(seeds):
-            sample, folds = field_draw(train, seed, marker, None if full else budget)
-            y = train["fluorescence"][sample]
-            for size_index, size in enumerate(DIMENSIONS):
-                xx = x[sample, :size]
-                slopes = fit(xx, y, folds)
-                scores = test[:, :size] @ slopes
-                for method in ("raw", "Z20"):
-                    if method in methods:
-                        prediction = scores[:, methods.index(method)]
-                        rho = np.corrcoef(truth_ranks, rankdata(prediction))[0, 1]
-                        correlations.append((source, marker, budget, size, method, rho))
-                orders = np.stack([np.lexsort((held["ids"], -s)) for s in scores.T])
-                precision = ranked_precision(
-                    block[orders], rank[orders], draws, quota, boundary, remainder
-                )
-                hits = np.rint(precision[:, :, 0] * 96 / 100)
-                panel[:, size_index] += hits if full else hits * weights[:, i, None]
-    return marker, budget, panel, correlations

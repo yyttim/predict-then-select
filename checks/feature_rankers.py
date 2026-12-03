@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 from threadpoolctl import threadpool_limits
 
-from checks.feature_crossover import COMPONENTS, bounds, contraction_bounds
+from checks.feature_crossover import COMPONENTS, bounds
 from checks.listmle import listmle_readout
 from checks.listnet import listnet_readout
 from checks.ranknet import fit_ranknet
@@ -123,45 +123,6 @@ def summarize(fits, out):
             "hi",
         ],
     ).to_csv(out / "rank_losses.csv", index=False, float_format="%.8g")
-    changes = gaps[:, 0] - gaps[:, -1]
-    lo, hi = bounds(changes, 2.906409554825651)
-    rows = [
-        (1, m, gaps[0, 0, k], gaps[0, -1, k], changes[0, k], lo[k], hi[k])
-        for k, m in enumerate(RANKERS)
-    ]
-    pd.DataFrame(
-        rows,
-        columns=[
-            "source",
-            "ranker",
-            "gap_at_8",
-            "gap_at_128",
-            "eight_minus_128",
-            "lo",
-            "hi",
-        ],
-    ).to_csv(out / "rank_loss_changes.csv", index=False, float_format="%.8g")
-    lo, hi = contraction_bounds(gaps, 3.254663065324974)
-    rows = []
-    for j, size in enumerate((64, 96)):
-        for k, name in enumerate(RANKERS):
-            early, late = gaps[0, 0, k], gaps[0, COMPONENTS.index(size), k]
-            rows.append(
-                (1, size, name, early, late, abs(early) - abs(late), lo[j, k], hi[j, k])
-            )
-    pd.DataFrame(
-        rows,
-        columns=[
-            "source",
-            "higher_components",
-            "ranker",
-            "gap_at_8",
-            "gap_at_higher",
-            "absolute_gap_reduction",
-            "lo",
-            "hi",
-        ],
-    ).to_csv(out / "rank_loss_contractions.csv", index=False, float_format="%.8g")
     np.savez_compressed(
         out / "ranker_resamples.npz",
         hits=hits,

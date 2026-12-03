@@ -112,25 +112,3 @@ def initializer(x, labels):
     h = z.T @ z
     h.flat[:: len(h) + 1] += len(z) * 0.05
     return solve(h, z.T @ (labels - labels.mean()), assume_a="pos")
-
-
-def choose(x, labels, folds, target_pool):
-    losses = np.zeros(len(ALPHAS))
-    errs = []
-    for f in (0, 1, 2):
-        tr, va = folds != f, folds == f
-        a, t = x[tr], labels[tr]
-        warm = initializer(a, t)
-        k = capacity(len(a), target_pool)
-        for j, alpha in enumerate(ALPHAS):
-            w, it, gap = fit_ramp(a, t, k, alpha, warm)
-            losses[j] += (
-                ramp_loss(x[va] @ w, labels[va], capacity(va.sum(), target_pool))
-                * va.sum()
-            )
-            errs.append((it, gap))
-    alpha = ALPHAS[losses.argmin()]
-    k = capacity(len(x), target_pool)
-    w, it, gap = fit_ramp(x, labels, k, alpha, initializer(x, labels))
-    errs.append((it, gap))
-    return w, alpha, k, np.max(errs, axis=0)

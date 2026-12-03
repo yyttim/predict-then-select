@@ -1,0 +1,19 @@
+method,readout,hits_per_96,precision_pct
+raw,Raw-intensity MSE,47.634375,49.619141
+log_excess20,Upper-tail log-excess MSE,49.159375,51.207682
+listnet_bounded_excess,"ListNet, bounded log excess",49.03125,51.074219
+ListMLE20,"ListMLE, upper-tail order",46.98125,48.938802
+RankNet20,"RankNet, upper-tail order",44.98125,46.855469
+binary_10,Hit-label MSE,47.684375,49.671224
+ramp_topk,Precision-at-k ramp,42.178125,43.935547
+spo_uniform,Tie-averaged SPO+,37.445193,39.00541
+full_log,Log-intensity MSE,41.275,42.994792
+binary20,Upper-tail membership MSE,44.678125,46.539714
+ordinal,Four-grade MSE,48.875,50.911458
+raw_excess20,Upper-tail raw-excess MSE,48.48125,50.501302
+classify10,Top-decile logistic classifier,46.159375,48.082682
+listnet_grade,"ListNet, four grades",47.978125,49.977214
+ListMLE,"ListMLE, full order",38.078125,39.664714
+RankNet,"RankNet, full order",41.609375,43.343099
+RankSVM,"RankSVM, full order",41.54375,43.27474
+RankSVM20,"RankSVM, upper-tail order",44.7875,46.653646

@@ -1,4 +1,0 @@
-source,control,quantitative_minus_control,family_lo,family_hi
-1,raw,2.1,0.92650998,3.27349
-1,binary10_ridge,1.7875,0.31836431,3.2566357
-1,binary10_logistic,3.46875,1.9464113,4.9910887

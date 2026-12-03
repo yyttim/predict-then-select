@@ -3,9 +3,8 @@ import numpy as np
 from checks.listnet import listnet_readout
 from checks.objective_families import pointwise_slopes, targets
 from checks.orientation.encodings import encodings
-from checks.orientation.refit_controls import classification_and_ranking
+from checks.orientation.refit_controls import bounded_excess, fit_listnet, fit_logistic
 from checks.orientation.screen import fit
-from checks.ranknet import fit_ranknet
 from reproduce import PENALTIES
 
 
@@ -75,7 +74,18 @@ def test_duplicate_views_reproduce_single_view_conventional_scores():
     folds = np.arange(len(y)) % 3
     _, logistic, _ = pointwise_slopes(x, y, folds)
     listnet, _ = listnet_readout(x, y, folds, PENALTIES)
-    ranknet, _ = fit_ranknet(x, y, folds)
-    repeated = classification_and_ranking([x] * 4, x, y, folds)
-    for actual, expected in zip(repeated, (logistic, listnet, ranknet), strict=True):
-        np.testing.assert_allclose(x @ actual, x @ expected, rtol=1e-5, atol=1e-6)
+    repeated_logistic = fit_logistic([x] * 4, x, y, folds)
+    repeated_listnet = fit_listnet([x] * 4, x, y, folds)[:, 0]
+    np.testing.assert_allclose(
+        x @ repeated_logistic, x @ logistic, rtol=1e-5, atol=1e-6
+    )
+    np.testing.assert_allclose(x @ repeated_listnet, x @ listnet, rtol=1e-5, atol=1e-6)
+
+
+def test_bounded_log_excess_uses_only_positive_training_excesses():
+    source = np.arange(1, 11, dtype=float)
+    readings = np.array([8, 9, 10, 20], dtype=float)
+    scale = np.log(10 / 9)
+    expected = -np.expm1(-np.maximum(0, np.log(readings / 9)) / scale)
+    np.testing.assert_allclose(bounded_excess(readings, source), expected)
+    np.testing.assert_array_equal(bounded_excess(readings, np.ones(10)), 0)

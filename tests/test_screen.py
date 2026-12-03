@@ -66,39 +66,13 @@ def test_feature_bundle_validates_only_the_fitting_encoder(tmp_path):
         np.testing.assert_array_equal(cells["ids"], [100])
 
 
-def test_network_screen_reconstructs_lists_and_intervals(tmp_path):
+def test_validated_network_shortlists_reproduce_paired_intervals(tmp_path):
     import pandas as pd
 
-    from verify_network import recount
+    from checks.early_stopping.evaluate import report
 
-    _yields, interaction, cases = recount(
-        ROOT / "data/network_shortlists.npz", out=tmp_path
-    )
-    assert len(cases) == 8 * 40 * 4
-    assert set(cases.source) == {1}
-    for name in ("network_yields", "network_contrasts"):
-        result = pd.read_csv(tmp_path / f"{name}.csv")
-        reference = pd.read_csv(ROOT / "data" / f"{name}.csv")
-        pd.testing.assert_frame_equal(result, reference, check_exact=False, rtol=2e-7)
-    assert len(interaction) == 1
-
-
-def test_contraction_interval_handles_a_change_in_order():
-    from checks.feature_crossover import contraction_bounds
-
-    rng = np.random.default_rng(28)
-    samples = rng.normal(size=(250, 6))
-    samples[0] = [5, 3, 1, 0.5, -1, -2]
-    lo, hi = contraction_bounds(samples, 2.5)
-    assert np.all(lo < [4.5, 4.0]) and np.all(hi > [4.5, 4.0])
-    for k, dim in enumerate((3, 4)):
-        intervals = []
-        for first in (-1, 1):
-            alternatives = []
-            for last in (-1, 1):
-                x = first * samples[:, 0] + last * samples[:, dim]
-                alternatives.append(
-                    (x[0] - 2.5 * x[1:].std(ddof=1), x[0] + 2.5 * x[1:].std(ddof=1))
-                )
-            intervals.append(np.min(alternatives, axis=0))
-        np.testing.assert_allclose([lo[k], hi[k]], np.max(intervals, axis=0))
+    evidence = ROOT / "data/early_stopping"
+    report(evidence / "shortlists.npz", tmp_path)
+    actual = pd.read_csv(tmp_path / "contrasts.csv")
+    expected = pd.read_csv(evidence / "contrasts.csv")
+    pd.testing.assert_frame_equal(actual, expected, check_exact=False, rtol=1e-7)

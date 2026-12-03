@@ -1,4 +1,4 @@
-"""Test alternative upper-tail label scales and a top-decile logistic baseline."""
+"""Fit a ridge-penalized logistic classifier over a regularization path."""
 
 import numpy as np
 from scipy.linalg import eigh
@@ -54,16 +54,3 @@ def logistic_path(x, y, penalties, max_iterations=650):
         slope = basis @ w
         fits.append((slope, bias - center @ slope))
     return fits
-
-
-def logistic_readout(x, binary, folds, max_iterations=650):
-    errors = np.zeros(len(LOGIT_GRID))
-    for fold in range(3):
-        train = folds != fold
-        for i, (slope, intercept) in enumerate(
-            logistic_path(x[train], binary[train], LOGIT_GRID, max_iterations)
-        ):
-            score = x[~train] @ slope + intercept
-            errors[i] += np.sum(np.logaddexp(0, score) - binary[~train] * score)
-    penalty = LOGIT_GRID[errors.argmin()]
-    return logistic_path(x, binary, [penalty], max_iterations)[0][0]

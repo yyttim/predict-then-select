@@ -8,20 +8,25 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy.linalg import eigh
+from threadpoolctl import threadpool_limits
 
 from checks.listnet import listnet_readout, relevance_levels
-from checks.objective_families import (
-    DIMENSIONS,
-    FIELD_BUDGETS,
-    METHODS,
-    family_slopes,
-    screen,
+from checks.objective_families import pointwise_slopes
+from checks.ranknet import fit_ranknet
+from reproduce import (
+    N_BOOT,
+    PENALTIES,
+    SEEDS,
+    field_draw,
+    open_bundle,
+    paired_resamples,
+    read_marker,
+    shortlist_hits,
 )
-from checks.ranksvm import fit_ranksvm
-from reproduce import PENALTIES, open_bundle
 
-LISTWISE_METHODS = ("ordinal_ridge", "ListNet")
-ALL_METHODS = (*METHODS, *LISTWISE_METHODS, "RankSVM", "RankSVM20")
+DIMENSIONS = (8, 128)
+TRAINING_FIELDS = 64
+ALL_METHODS = ("raw", "classify10", "RankNet", "Z20", "ordinal_ridge", "ListNet")
 
 
 def ordinal_slope(x, y, folds, penalties):
@@ -52,20 +57,32 @@ def listwise_slopes(x, y, folds):
 
 
 def all_slopes(x, y, folds):
-    ranksvm, _ = fit_ranksvm(x, y, folds)
-    upper_ranksvm, _ = fit_ranksvm(x, y, folds, upper=True)
-    return np.column_stack(
-        (
-            family_slopes(x, y, folds),
-            listwise_slopes(x, y, folds),
-            ranksvm,
-            upper_ranksvm,
-        )
-    )
+    raw, classifier, excess = pointwise_slopes(x, y, folds)
+    ranknet, _ = fit_ranknet(x, y, folds)
+    ordinal, listnet = listwise_slopes(x, y, folds).T
+    return np.column_stack((raw, classifier, ranknet, excess, ordinal, listnet))
 
 
 def screen_marker(task):
-    return screen(task, methods=ALL_METHODS, fit=all_slopes)
+    root, marker = task
+    x, train = read_marker(root, 1, marker)
+    test, held = read_marker(root, 0, marker)
+    gold = np.lexsort((held["ids"], -held["fluorescence"])).astype(np.int32)
+    full = np.unique(train["field"][train["fit"]]).size <= TRAINING_FIELDS
+    seeds = [103] if full else SEEDS
+    blocks, draws, weights = paired_resamples(held, 1, marker, len(seeds))
+    panel = np.zeros((N_BOOT + 1, len(DIMENSIONS), len(ALL_METHODS)))
+    with threadpool_limits(1):
+        for i, seed in enumerate(seeds):
+            sample, folds = field_draw(train, seed, marker, TRAINING_FIELDS)
+            fluorescence = train["fluorescence"][sample]
+            for j, width in enumerate(DIMENSIONS):
+                slopes = all_slopes(x[sample, :width], fluorescence, folds)
+                scores = test[:, :width] @ slopes
+                orders = np.stack([np.lexsort((held["ids"], -s)) for s in scores.T])
+                hits = shortlist_hits(gold, orders.astype(np.int32), blocks, draws)
+                panel[:, j] += hits * weights[:, i, None]
+    return marker, panel
 
 
 def write_contrasts(panel, out):
@@ -73,50 +90,30 @@ def write_contrasts(panel, out):
     calibration = json.loads(
         Path(__file__).with_name("listwise_critical_values.json").read_text()
     )
-    families = (
-        (
-            "ListNet",
-            ("raw", "classify10", "ordinal_ridge"),
-            2,
-            "best_raw_or_classifier",
-        ),
-        (
-            "Z20",
-            ("raw", "classify10", "RankNet", "RankSVM", "ListNet"),
-            5,
-            "best_baseline_including_listnet",
-        ),
-    )
+    families = {
+        "ListNet": ("raw", "classify10", "ordinal_ridge"),
+        "Z20": ("raw", "classify10", "RankNet", "ListNet"),
+    }
     rows = []
-    for i, budget in enumerate(FIELD_BUDGETS):
-        for j, width in enumerate(DIMENSIONS):
-            scores = panel[:, i, j]
-            for target, controls, eligible, best_name in families:
-                gaps = (
-                    scores[:, [ALL_METHODS.index(target)]]
-                    - scores[:, [ALL_METHODS.index(c) for c in controls]]
-                )
-                point = gaps[0]
-                step = calibration[f"{budget}/{width}"][target] * gaps[1:].std(
-                    axis=0, ddof=1
-                )
-                lo, hi = point - step, point + step
-                for k, name in enumerate(controls):
-                    rows.append(
-                        (1, budget, width, target, name, name, point[k], lo[k], hi[k])
-                    )
-                best = int(point[:eligible].argmin())
+    for j, width in enumerate(DIMENSIONS):
+        scores = panel[:, j]
+        for target, controls in families.items():
+            indexes = [ALL_METHODS.index(control) for control in controls]
+            gaps = scores[:, [ALL_METHODS.index(target)]] - scores[:, indexes]
+            point = gaps[0]
+            step = calibration[str(width)][target] * gaps[1:].std(axis=0, ddof=1)
+            for k, control in enumerate(controls):
                 rows.append(
                     (
                         1,
-                        budget,
+                        TRAINING_FIELDS,
                         width,
                         target,
-                        best_name,
-                        controls[best],
-                        point[best],
-                        lo[:eligible].min(),
-                        hi[:eligible].min(),
+                        control,
+                        control,
+                        point[k],
+                        point[k] - step[k],
+                        point[k] + step[k],
                     )
                 )
     columns = [
@@ -135,44 +132,24 @@ def write_contrasts(panel, out):
     )
 
 
-def summarize(fits, markers, out):
-    rows, correlations = [], []
-    for marker, budget, panel, rho in fits:
-        correlations.extend(rho)
+def summarize(fits, out):
+    rows = []
+    for marker, panel in fits:
         for j, width in enumerate(DIMENSIONS):
             for k, method in enumerate(ALL_METHODS):
-                rows.append((1, marker, budget, width, method, panel[0, j, k]))
+                rows.append((1, marker, TRAINING_FIELDS, width, method, panel[0, j, k]))
     scores = pd.DataFrame(
         rows, columns=["source", "marker", "fields", "components", "method", "hits"]
     )
     keys = ["source", "fields", "components", "method"]
     means = scores.groupby(keys, sort=False, as_index=False).hits.mean()
     means.to_csv(out / "listwise_yields.csv", index=False, float_format="%.8g")
-    rho = pd.DataFrame(
-        correlations,
-        columns=["source", "marker", "fields", "components", "method", "spearman"],
-    )
-    rho = (
-        rho.groupby([*keys, "marker"], as_index=False)
-        .spearman.mean()
-        .groupby(keys, as_index=False)
-        .spearman.mean()
-    )
-    rho.merge(means, on=keys, validate="one_to_one").to_csv(
-        out / "microscopy_global.csv", index=False, float_format="%.8g"
-    )
-    panel = np.stack(
-        [
-            np.mean([values for _, b, values, _ in fits if b == budget], axis=0)
-            for budget in FIELD_BUDGETS
-        ],
-        axis=1,
-    )
+    panel = np.mean([values for _, values in fits], axis=0)
     write_contrasts(panel, out)
     np.savez_compressed(
         out / "family_resamples.npz",
         hits=panel,
-        fields=FIELD_BUDGETS,
+        fields=TRAINING_FIELDS,
         components=DIMENSIONS,
         methods=ALL_METHODS,
     )
@@ -189,11 +166,9 @@ def main():
         open_bundle(args.inputs) as (root, markers),
         ProcessPoolExecutor(max_workers=args.jobs) as pool,
     ):
-        tasks = [
-            (root, j, budget) for budget in FIELD_BUDGETS for j in range(len(markers))
-        ]
+        tasks = [(root, j) for j in range(len(markers))]
         fits = list(pool.map(screen_marker, tasks))
-    summarize(fits, markers, args.out)
+    summarize(fits, args.out)
 
 
 if __name__ == "__main__":

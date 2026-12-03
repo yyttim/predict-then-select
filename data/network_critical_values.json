@@ -1,10 +1,4 @@
 {
-  "fixed_interaction": 2.272215309519246,
-  "fixed_gates": 2.5284343496929536,
-  "validated_minus_epoch20": 2.7626811660563835,
-  "validated_minus_fixed_features": 2.7506368363806355,
   "validated_gate_gain": 2.5232644166115503,
-  "validated_interaction": 2.212501119727558,
-  "interaction_change_vs_epoch20": 2.258174792963727,
-  "validated_interaction_omitting_marker": 2.659539588713601
+  "validated_interaction": 2.212501119727558
 }

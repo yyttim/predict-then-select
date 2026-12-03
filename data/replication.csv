@@ -1,9 +1,0 @@
-analysis,source,estimate,lo,hi,simultaneous_comparisons
-Initial six field draws,1,9.2083333,5.0226116,13.394055,2
-40 additional field draws,1,10.1625,7.6967758,12.628224,2
-All fitting fields,1,6.875,1.7512154,11.998785,2
-"Fine-tuned CNN-ViT, six field draws",1,6.1458333,-4.0091115,16.300778,2
-"Fine-tuned CNN-ViT, 40 matched field draws",1,6.271875,3.7148684,8.8288816,2
-"Matched positive cells, strict",1,8.51875,6.1741904,10.86331,4
-"Matched positive cells, midpoint",1,9.609375,6.9769306,12.241819,4
-Cutoffs re-estimated inside validation folds,1,10.1375,7.6746875,12.600312,2

@@ -10,7 +10,9 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from finetune import METHODS, SEEDS, initialize, normalized_images, training_sample
+from finetune import initialize, normalized_images, training_sample
+from reproduce import SEEDS
+from verify_network import GATE_METHODS as METHODS
 
 EPOCHS = (5, 10, 20, 30)
 DESIGN = {
@@ -21,7 +23,6 @@ DESIGN = {
     "fold_targets": "Marker cutoffs, means and standard deviations from the inner training cells only, applied unchanged to validation",
     "refit": "Refit each selected duration on all originally acquired fields using original initialization, optimizer and weighting",
     "comparison": "Four targets, 40 paired draws of training fields, eight held-out marker slides",
-    "reuse": "When 20 is selected, reuse the released epoch-20 rankings for the identical draw and target",
 }
 
 
@@ -206,32 +207,21 @@ def run(inputs, out, stage, draws):
                         int(choice["seed"]) == seed and str(choice["split"]) == split_id
                     )
                     chosen = int(choice["selected"])
-                if chosen == 20:
-                    save(
-                        path,
-                        seed=seed,
-                        split=split_id,
-                        selected=chosen,
-                        reuse_original=True,
-                    )
-                else:
-                    model, _ = train(
-                        *settings, input_images, tags, full_targets[:, h], chosen
-                    )
-                    candidate = rows[0]
-                    candidate_tags = torch.as_tensor(
-                        candidate["marker"], dtype=torch.long, device="cuda"
-                    )
-                    score = predict(model, banks[0], candidate_tags)
-                    save(
-                        path,
-                        seed=seed,
-                        split=split_id,
-                        selected=chosen,
-                        reuse_original=False,
-                        ids=candidate["ids"],
-                        scores=score,
-                    )
+                model, _ = train(
+                    *settings, input_images, tags, full_targets[:, h], chosen
+                )
+                candidate = rows[0]
+                candidate_tags = torch.as_tensor(
+                    candidate["marker"], dtype=torch.long, device="cuda"
+                )
+                save(
+                    path,
+                    seed=seed,
+                    split=split_id,
+                    selected=chosen,
+                    ids=candidate["ids"],
+                    scores=predict(model, banks[0], candidate_tags),
+                )
             print(
                 f"{stage} draw {draw:02} {method} epoch {chosen} "
                 f"({time.perf_counter() - started:.1f}s)",

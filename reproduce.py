@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 from numba import njit
 from scipy.linalg import eigh
+from scipy.stats import rankdata
 from threadpoolctl import threadpool_limits
 
 from checks.primary_summary import write_summary
@@ -162,13 +163,21 @@ def marker_screen(task):
     block, draws, weights = paired_resamples(held, 1, j, len(SEEDS))
     total = np.zeros((1 + N_BOOT, 1 + 2 * len(CUTOFFS)))
     replacements = np.zeros((len(COMPARISONS), 3))
+    correlation_methods = [METHODS.index(name) for name in ("raw", "cens_log20%")]
+    truth_ranks = rankdata(held["fluorescence"])
+    correlations = np.zeros(len(correlation_methods))
+    positive_counts = []
     with threadpool_limits(1):
         for i, seed in enumerate(SEEDS):
             sampled, folds = field_draw(train, seed, j)
-            coef, _ = ridge_readouts(
-                x[sampled], fluorescence_targets(train["fluorescence"][sampled]), folds
-            )
+            labels = fluorescence_targets(train["fluorescence"][sampled])
+            coef, _ = ridge_readouts(x[sampled], labels, folds)
+            positive_counts.append(np.count_nonzero(labels[:, [2, -1]], axis=0))
             scores = test @ coef
+            for k, method in enumerate(correlation_methods):
+                correlations[k] += np.corrcoef(
+                    truth_ranks, rankdata(scores[:, method])
+                )[0, 1]
             order = np.stack([np.lexsort((held["ids"], -v)) for v in scores.T]).astype(
                 np.int32
             )
@@ -184,7 +193,7 @@ def marker_screen(task):
                     high[entered].sum(),
                     high[left].sum(),
                 )
-    return total, replacements / len(SEEDS)
+    return total, replacements / len(SEEDS), correlations / len(SEEDS), positive_counts
 
 
 def family_bounds(values):
@@ -196,8 +205,30 @@ def family_bounds(values):
 
 
 def write_results(fits, markers, out):
-    scores = np.stack([counts for counts, _ in fits])
-    replacements = np.mean([swaps for _, swaps in fits], axis=0)
+    counts, swaps, correlations, positive_counts = zip(*fits, strict=True)
+    scores = np.stack(counts)
+    replacements = np.mean(swaps, axis=0)
+    methods = ("raw", "cens_log20%")
+    mean_hits = scores[:, 0, [METHODS.index(m) for m in methods]].mean(axis=0)
+    pd.DataFrame(
+        {
+            "source": 1,
+            "method": methods,
+            "spearman": np.mean(correlations, axis=0),
+            "hits96": mean_hits,
+        }
+    ).sort_values("method").to_csv(
+        out / "whole_pool.csv", index=False, float_format="%.8g"
+    )
+    pd.DataFrame(
+        {
+            "source": 1,
+            "upper_percent": [20, 1],
+            "median_positive_cells": np.median(
+                np.concatenate(positive_counts), axis=0
+            ).astype(int),
+        }
+    ).sort_values("upper_percent").to_csv(out / "label_support.csv", index=False)
     write_summary(scores, markers, CUTOFFS, out)
     details = []
     for i, q in enumerate(CUTOFFS):

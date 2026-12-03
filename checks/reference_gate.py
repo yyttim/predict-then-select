@@ -66,9 +66,24 @@ def screen(task):
 
 def summarize(fits, out):
     means = np.mean(fits, axis=0)
-    pd.DataFrame({"source": 1, "method": TARGETS, "hits": means[0]}).to_csv(
-        out / "source_gate_yields.csv", index=False
-    )
+    wide = means[:, TARGETS.index("cens_log20%")] - means[:, TARGETS.index("gate20%")]
+    narrow = means[:, TARGETS.index("cens_log1%")] - means[:, TARGETS.index("gate1%")]
+    effects = np.column_stack((wide, narrow, wide - narrow))
+    # Original simultaneous calibration for these paired source-cutoff contrasts.
+    margin = 2.576806205712862 * effects[1:].std(axis=0, ddof=1)
+    pd.DataFrame(
+        {
+            "source": 1,
+            "contrast": [
+                "graded_minus_binary_20",
+                "graded_minus_binary_1",
+                "wide_minus_narrow",
+            ],
+            "hits": effects[0],
+            "lo": effects[0] - margin,
+            "hi": effects[0] + margin,
+        }
+    ).to_csv(out / "source_gate_contrasts.csv", index=False)
     np.savez_compressed(out / "source_gate_resamples.npz", hits=means, methods=TARGETS)
 
 

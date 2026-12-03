@@ -1,41 +1,48 @@
-"""Recount source-validated and fixed-duration networks on identical held pools."""
+"""Pack source-validated network shortlists and estimate the paired gate effects."""
 
 import argparse
 import hashlib
-from concurrent.futures import ProcessPoolExecutor
+import json
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from numba import njit
 
-from evaluate_refits import METHODS
-from reproduce import METHODS as RIDGE_METHODS
-from reproduce import (
-    N_BOOT,
-    SEEDS,
-    field_draw,
-    marker_screen,
-    open_bundle,
-    paired_resamples,
-)
+from reproduce import SEEDS, field_draw, paired_resamples
+from verify_network import GATE_METHODS as METHODS
 from verify_network import calibrated_bounds, count_lists
 
-DEFAULT_ORIGINAL = (
-    Path(__file__).resolve().parents[2] / "data" / "network_shortlists.npz"
-)
+
+@njit
+def required_length(ranking, groups, draws):
+    """Shortest prefix that fills every spatial resample's 96 places."""
+    longest = 0
+    for mult in draws:
+        filled = 0
+        for i, cell in enumerate(ranking):
+            filled += mult[groups[cell]]
+            if filled >= 96:
+                longest = max(longest, i + 1)
+                break
+        if filled < 96:
+            raise ValueError("A candidate ranking does not fill the shortlist")
+    return longest
 
 
-def ridge_reference(inputs, output, jobs):
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with open_bundle(inputs) as (root, names):
-        tasks = [(root, j) for j in range(len(names))]
-        with ProcessPoolExecutor(jobs) as pool:
-            totals = [v for v, _ in pool.map(marker_screen, tasks)]
-    columns = [RIDGE_METHODS.index(m) for m in METHODS]
-    table = np.stack(totals)[..., columns]
-    np.savez_compressed(
-        output, yields=table, markers=names, methods=METHODS, masks=SEEDS
+def store_rankings(arrays, marker, ranked, truth, groups, draws):
+    prefix = f"marker{marker}_"
+    if len(truth) > np.iinfo(np.uint16).max + 1:
+        raise ValueError("Too many candidates for the shortlist index format")
+    lengths = np.asarray(
+        [required_length(r, groups, draws) for r in ranked], dtype=np.int32
     )
+    arrays[prefix + "lengths"] = lengths
+    arrays[prefix + "ranks"] = np.concatenate(
+        [r[:n] for r, n in zip(ranked, lengths, strict=True)]
+    ).astype(np.uint16)
+    arrays[prefix + "truth"] = truth
+    arrays[prefix + "groups"] = groups
 
 
 def check_fold_counts(marker_data, names, fit, seed):
@@ -72,104 +79,70 @@ def check_fold_counts(marker_data, names, fit, seed):
     return records
 
 
-def pack(inputs, run, original, output):
-    """Keep prefixes that fill every resampled list; epoch 20 points to released ranks."""
-    arrays, curves, folds = {}, [], []
-    with np.load(original) as past:
-        markers = past["markers"]
-        np.testing.assert_array_equal(past["masks"], SEEDS)
-        np.testing.assert_array_equal(past["methods"], METHODS)
-        arrays.update(masks=SEEDS, markers=markers, methods=METHODS)
-        with np.load(inputs / "batch1_rows.npz") as source:
-            rows = dict(source)
-        marker_data = [
-            {key: value[rows["marker"] == j] for key, value in rows.items()}
-            for j in range(len(markers))
+def pack(inputs, run, output):
+    """Verify source-fold choices and save the ranked cells needed for the paired recount."""
+    markers = json.loads((inputs / "manifest.json").read_text())["markers"]
+    arrays = {"masks": SEEDS, "methods": METHODS, "markers": markers}
+    curves, folds = [], []
+    with np.load(inputs / "batch1_rows.npz") as source:
+        rows = dict(source)
+    source_markers = [
+        {k: v[rows["marker"] == j] for k, v in rows.items()}
+        for j in range(len(markers))
+    ]
+    with np.load(inputs / "batch0_rows.npz") as held:
+        ids, tags, fluorescence, blocks = [
+            held[k] for k in ("ids", "marker", "fluorescence", "block")
         ]
-        with np.load(inputs / "batch0_rows.npz") as held:
-            ids, tags, y, blocks = [
-                held[k] for k in ("ids", "marker", "fluorescence", "block")
-            ]
-        pools = [np.flatnonzero(tags == j) for j in range(len(markers))]
-        choices = np.empty((len(SEEDS), len(METHODS)), dtype=int)
-        tables = [[] for _ in markers]
-        for i, seed in enumerate(SEEDS):
-            split = None
-            for h, method in enumerate(METHODS):
-                name = f"b1_d{i:02}_{method}.npz"
-                with (
-                    np.load(run / "selection" / name) as fit,
-                    np.load(run / "refit" / name) as final,
-                ):
-                    chosen = int(fit["selected"])
-                    assert (
-                        int(final["selected"]) == chosen
-                        and int(fit["seed"]) == int(final["seed"]) == seed
+    pools = [np.flatnonzero(tags == j) for j in range(len(markers))]
+    ranks = [[] for _ in markers]
+    epochs_by_fit = np.empty((len(SEEDS), len(METHODS)), dtype=int)
+    for i, seed in enumerate(SEEDS):
+        split = None
+        for h, method in enumerate(METHODS):
+            name = f"b1_d{i:02}_{method}.npz"
+            with (
+                np.load(run / "selection" / name) as fit,
+                np.load(run / "refit" / name) as final,
+            ):
+                chosen = int(fit["selected"])
+                assert (
+                    chosen == int(final["selected"])
+                    and int(fit["seed"]) == int(final["seed"]) == seed
+                )
+                assert str(fit["split"]) == str(final["split"])
+                if split is None:
+                    split = str(fit["split"])
+                    folds.extend(
+                        (1, i, int(seed), *row)
+                        for row in check_fold_counts(source_markers, markers, fit, seed)
                     )
-                    assert str(fit["split"]) == str(final["split"])
-                    if split is None:
-                        split = str(fit["split"])
-                        folds.extend(
-                            (1, i, int(seed), *row)
-                            for row in check_fold_counts(
-                                marker_data, markers, fit, seed
-                            )
+                assert split == str(fit["split"])
+                epochs, losses = fit["epochs"], fit["marker_losses"]
+                assert int(epochs[losses.mean(axis=1).argmin()]) == chosen
+                for epoch, per_marker in zip(epochs, losses, strict=True):
+                    curves.append(
+                        (
+                            1,
+                            i,
+                            int(seed),
+                            method,
+                            int(epoch),
+                            chosen,
+                            split,
+                            *per_marker,
                         )
-                    assert split == str(fit["split"])
-                    epochs, losses = fit["epochs"], fit["marker_losses"]
-                    assert int(epochs[losses.mean(axis=1).argmin()]) == chosen
-                    for epoch, per_marker in zip(epochs, losses, strict=True):
-                        curves.append(
-                            (
-                                1,
-                                i,
-                                int(seed),
-                                method,
-                                int(epoch),
-                                chosen,
-                                str(fit["split"]),
-                                *per_marker,
-                            )
-                        )
-                    choices[i, h] = chosen
-                    if chosen == 20:
-                        assert bool(final["reuse_original"])
-                        continue
-                    assert not bool(final["reuse_original"])
-                    np.testing.assert_array_equal(final["ids"], ids)
-                    scores = final["scores"]
-                    for j, idx in enumerate(pools):
-                        assert len(idx) <= np.iinfo(np.uint16).max + 1
-                        tables[j].append(
-                            np.lexsort((ids[idx], -scores[idx])).astype(np.uint16)
-                        )
-        arrays["b1_selected_epochs"] = choices
-        for j, idx in enumerate(pools):
-            key = f"b1_a{j}_"
-            groups, draws, _ = paired_resamples(
-                {"block": blocks[idx]}, 1, j, len(SEEDS)
-            )
-            gold = np.lexsort((ids[idx], -y[idx])).astype(np.int32)
-            np.testing.assert_array_equal(gold, past[key + "truth"])
-            np.testing.assert_array_equal(groups, past[key + "groups"])
-            if not tables[j]:
-                arrays[key + "rankings"] = np.empty((0, 96), np.uint16)
-                continue
-            ranked = np.stack(tables[j])
-            width = min(256, len(idx))
-            while True:
-                prefix = np.ascontiguousarray(ranked[:, :width])
-                try:
-                    counts = count_lists(gold, prefix, groups, draws)
-                    break
-                except ValueError:
-                    if width == len(idx):
-                        raise
-                    width = min(2 * width, len(idx))
-            high = np.zeros(len(idx), bool)
-            high[gold[: (len(idx) + 9) // 10]] = True
-            np.testing.assert_array_equal(counts[0], high[ranked[:, :96]].sum(axis=1))
-            arrays[key + "rankings"] = prefix
+                    )
+                epochs_by_fit[i, h] = chosen
+                np.testing.assert_array_equal(final["ids"], ids)
+                scores = final["scores"]
+                for j, idx in enumerate(pools):
+                    ranks[j].append(np.lexsort((ids[idx], -scores[idx])))
+    arrays["selected_epochs"] = epochs_by_fit
+    for j, idx in enumerate(pools):
+        groups, draws, _ = paired_resamples({"block": blocks[idx]}, 1, j, len(SEEDS))
+        truth = np.lexsort((ids[idx], -fluorescence[idx])).astype(np.int32)
+        store_rankings(arrays, j, ranks[j], truth, groups, draws)
     np.savez_compressed(output / "shortlists.npz", **arrays)
     pd.DataFrame(
         curves,
@@ -203,110 +176,67 @@ def pack(inputs, run, original, output):
     ).to_csv(output / "source_folds.csv", index=False)
 
 
-def intervals(rows, label, panel, keys):
-    lower, upper = calibrated_bounds(panel, label)
-    rows.extend(
-        (label, *key, panel[0, i], lower[i], upper[i]) for i, key in enumerate(keys)
-    )
-
-
-def report(original, archive, reference, out):
-    labels = ("fixed_20", "source_validated")
+def report(archive, out):
     cases, yields, contrasts = [], [], []
-    with (
-        np.load(original) as past,
-        np.load(archive) as selected,
-        np.load(reference) as ridge,
-    ):
-        for key in ("markers", "methods", "masks"):
-            np.testing.assert_array_equal(selected[key], past[key])
-            np.testing.assert_array_equal(ridge[key], past[key])
-        markers = past["markers"]
-        all_scores = np.empty((len(markers), N_BOOT + 1, 2, len(METHODS)))
-        choices = selected["b1_selected_epochs"]
+    with np.load(archive, allow_pickle=False) as selected:
+        markers = selected["markers"]
+        np.testing.assert_array_equal(selected["masks"], SEEDS)
+        np.testing.assert_array_equal(selected["methods"], METHODS)
+        if selected["selected_epochs"].shape != (len(SEEDS), len(METHODS)):
+            raise ValueError("Unexpected epoch table dimensions")
+        marker_means = []
         for j, marker in enumerate(markers):
-            prefix = f"b1_a{j}_"
-            old = past[prefix + "rankings"]
-            new = selected[prefix + "rankings"]
-            group = past[prefix + "groups"]
-            truth = past[prefix + "truth"]
-            groups, draws, weight = paired_resamples({"block": group}, 1, j, len(SEEDS))
-            baseline = count_lists(truth, old.reshape(-1, old.shape[-1]), groups, draws)
-            modified = baseline.copy()
-            is_new = choices.reshape(-1) != 20
-            assert is_new.sum() == len(new)
-            if len(new):
-                modified[:, is_new] = count_lists(truth, new, groups, draws)
-            for k, hits in enumerate((baseline, modified)):
-                per_draw = hits.reshape(N_BOOT + 1, len(SEEDS), len(METHODS))
-                all_scores[j, :, k, :] = np.einsum("ri,rih->rh", weight, per_draw)
-                for i, seed in enumerate(SEEDS):
-                    for h, method in enumerate(METHODS):
-                        cases.append(
-                            (
-                                1,
-                                str(marker),
-                                int(seed),
-                                labels[k],
-                                method,
-                                int(per_draw[0, i, h]),
-                            )
-                        )
-        macro = all_scores.mean(axis=0)
-        for k, schedule in enumerate(labels):
-            for j, marker in enumerate([*markers, "macro"]):
-                values = (macro if j == len(markers) else all_scores[j])[:, k, :]
-                lo, hi = np.quantile(values[1:], [0.025, 0.975], axis=0)
-                for h, method in enumerate(METHODS):
-                    yields.append(
-                        (1, marker, schedule, method, values[0, h], lo[h], hi[h])
-                    )
-        tuned = macro[:, 1]
-        fixed_epochs = macro[:, 0]
-        fixed_features = ridge["yields"].mean(axis=0)
-        methods = [(1, m) for m in METHODS]
-        intervals(contrasts, "validated_minus_epoch20", tuned - fixed_epochs, methods)
-        intervals(
-            contrasts, "validated_minus_fixed_features", tuned - fixed_features, methods
+            prefix = f"marker{j}_"
+            truth, groups, lengths, ranks = [
+                selected[prefix + name]
+                for name in ("truth", "groups", "lengths", "ranks")
+            ]
+            if len(lengths) != len(SEEDS) * len(METHODS) or sum(lengths) != len(ranks):
+                raise ValueError("Unexpected number of ranked candidates")
+            orders = np.split(ranks, np.cumsum(lengths)[:-1])
+            block, draws, weights = paired_resamples(
+                {"block": groups}, 1, j, len(SEEDS)
+            )
+            counts = np.empty((len(draws), len(orders)), dtype=np.int16)
+            for length in np.unique(lengths):
+                idx = np.flatnonzero(lengths == length)
+                group_ranks = np.stack([orders[k] for k in idx])
+                counts[:, idx] = count_lists(truth, group_ranks, block, draws)
+            per_draw = counts.reshape(len(draws), len(SEEDS), len(METHODS))
+            marker_means.append(np.einsum("ri,rih->rh", weights, per_draw))
+            cases.extend(
+                (
+                    1,
+                    marker,
+                    int(seed),
+                    "source_validated",
+                    method,
+                    int(per_draw[0, i, h]),
+                )
+                for i, seed in enumerate(SEEDS)
+                for h, method in enumerate(METHODS)
+            )
+    averages = np.stack(marker_means)
+    mean = averages.mean(axis=0)
+    for marker, values in zip([*markers, "macro"], [*averages, mean], strict=True):
+        lo, hi = np.quantile(values[1:], [0.025, 0.975], axis=0)
+        yields.extend(
+            (1, marker, "source_validated", method, values[0, h], lo[h], hi[h])
+            for h, method in enumerate(METHODS)
         )
-        wide = tuned[:, 1] - tuned[:, 0]
-        narrow = tuned[:, 3] - tuned[:, 2]
-        intervals(
-            contrasts,
+    broad, extreme = mean[:, 1] - mean[:, 0], mean[:, 3] - mean[:, 2]
+    for family, names, effect in [
+        (
             "validated_gate_gain",
-            np.column_stack((wide, narrow)),
-            [(1, "graded_minus_binary_20"), (1, "graded_minus_binary_1")],
-        )
-        interaction = wide - narrow
-        key = [(1, "wide_minus_narrow")]
-        intervals(contrasts, "validated_interaction", interaction[:, None], key)
-        old_interaction = (
-            fixed_epochs[:, 1]
-            - fixed_epochs[:, 0]
-            - fixed_epochs[:, 3]
-            + fixed_epochs[:, 2]
-        )
-        intervals(
-            contrasts,
-            "interaction_change_vs_epoch20",
-            (interaction - old_interaction)[:, None],
-            key,
-        )
-        by_marker = all_scores[:, :, 1, :]
-        differences = (
-            by_marker[..., 1]
-            - by_marker[..., 0]
-            - by_marker[..., 3]
-            + by_marker[..., 2]
-        )
-        omitted = (differences.sum(axis=0, keepdims=True) - differences) / (
-            len(markers) - 1
-        )
-        intervals(
-            contrasts,
-            "validated_interaction_omitting_marker",
-            omitted.T,
-            [(1, m) for m in markers],
+            ("graded_minus_binary_20", "graded_minus_binary_1"),
+            np.column_stack((broad, extreme)),
+        ),
+        ("validated_interaction", ("wide_minus_narrow",), (broad - extreme)[:, None]),
+    ]:
+        lo, hi = calibrated_bounds(effect, family)
+        contrasts.extend(
+            (family, 1, name, effect[0, k], lo[k], hi[k])
+            for k, name in enumerate(names)
         )
     pd.DataFrame(
         cases, columns=["source", "marker", "seed", "schedule", "method", "hits96"]
@@ -320,28 +250,18 @@ def report(original, archive, reference, out):
 
 
 if __name__ == "__main__":
-    p = argparse.ArgumentParser(description=__doc__)
-    cli = p.add_subparsers(dest="stage", required=True)
-    r = cli.add_parser("ridge")
-    r.add_argument("features", type=Path)
-    r.add_argument("output", type=Path)
-    r.add_argument("--jobs", type=int, default=4)
-    a = cli.add_parser("pack")
-    a.add_argument("images", type=Path)
-    a.add_argument("run", type=Path)
-    a.add_argument("output", type=Path)
-    a.add_argument("--original", type=Path, default=DEFAULT_ORIGINAL)
-    s = cli.add_parser("report")
-    s.add_argument("archive", type=Path)
-    s.add_argument("reference", type=Path)
-    s.add_argument("output", type=Path)
-    s.add_argument("--original", type=Path, default=DEFAULT_ORIGINAL)
-    args = p.parse_args()
-    if args.stage == "ridge":
-        ridge_reference(args.features, args.output, args.jobs)
-    elif args.stage == "pack":
-        args.output.mkdir(parents=True, exist_ok=True)
-        pack(args.images, args.run, args.original, args.output)
+    cli = argparse.ArgumentParser(description=__doc__)
+    sub = cli.add_subparsers(dest="stage", required=True)
+    writer = sub.add_parser("pack")
+    writer.add_argument("images", type=Path)
+    writer.add_argument("run", type=Path)
+    writer.add_argument("out", type=Path)
+    reader = sub.add_parser("report")
+    reader.add_argument("archive", type=Path)
+    reader.add_argument("out", type=Path)
+    args = cli.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    if args.stage == "pack":
+        pack(args.images, args.run, args.out)
     else:
-        args.output.mkdir(parents=True, exist_ok=True)
-        report(args.original, args.archive, args.reference, args.output)
+        report(args.archive, args.out)
