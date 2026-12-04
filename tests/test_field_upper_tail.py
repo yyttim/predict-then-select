@@ -71,13 +71,15 @@ def test_penalty_uses_only_fit_fields_to_define_training_offsets():
         field_adjusted_slope(x, y, fields, np.arange(len(y)) % 3)
 
 
-def test_ablation_retains_the_original_models_and_fits_raw_field_offsets():
+@pytest.mark.parametrize("full_centering", [False, True])
+def test_ablation_retains_the_original_models_and_fits_raw_field_offsets(full_centering):
     rng = np.random.default_rng(71)
     fields = np.repeat(np.arange(21), 5)
     folds = fields % 3
     x = rng.normal(size=(len(fields), 7))
     y = np.exp(.25 * x[:, 3] + rng.normal(size=21)[fields] + rng.normal(size=len(x)))
-    slopes = field_ablation_slopes(x, y, fields, folds)
+    slopes = field_ablation_slopes(x, y, fields, folds, full_centering=full_centering)
+    assert slopes.shape[1] == (5 if full_centering else 4)
 
     raw, _ = ridge_readouts(x, y[:, None], folds)
     adjusted, _, _ = field_adjusted_slope(x, y, fields, folds)
@@ -87,15 +89,20 @@ def test_ablation_retains_the_original_models_and_fits_raw_field_offsets():
     errors = np.zeros(len(PENALTIES))
     for fold in (*np.unique(folds), None):
         train = np.ones(len(x), bool) if fold is None else fold != folds
-        labels, rho = adjust_field_means(y[train], fields[train])
-        assert rho > 0
+        field = fields[train]
+        if full_centering:
+            by_field = {f: y[train][field == f].mean() for f in np.unique(field)}
+            labels = y[train] - np.array([by_field[f] for f in field]) + y[train].mean()
+        else:
+            labels, rho = adjust_field_means(y[train], field)
+            assert rho > 0
         center = x[train].mean(0)
         design = x[train] - center
         gram = design.T @ design / len(design)
         cov = design.T @ (labels - labels.mean()) / len(design)
         weights = np.stack([np.linalg.solve(gram + p * np.eye(gram.shape[0]), cov) for p in PENALTIES])
         if fold is None:
-            np.testing.assert_allclose(slopes[:, 1], weights[errors.argmin()])
+            np.testing.assert_allclose(slopes[:, -1 if full_centering else 1], weights[errors.argmin()])
         else:
             scores = (x[~train] - center) @ weights.T + labels.mean()
             errors += np.square(scores - y[~train, None]).sum(0)
