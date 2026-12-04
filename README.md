@@ -2,7 +2,7 @@
 
 Yuntian Yang and Yiyang Zhang, MIT 9.520, Group 6, Project 48
 
-[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v20.0/notebooks/cell_screening.ipynb) | [Figures](figures/paper) | [Results](data)
+[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v20.0/notebooks/cell_screening.ipynb) | [Figures](figures/paper) | [Results](data) | [Data and weights](https://drive.google.com/drive/folders/11x_W7KxUHk6uf56XWnxo7lTMsJaTcp54)
 
 The task is to select cells with high expression of a chosen surface marker from transmitted-light images. Training cells have paired fluorescence measurements. On each held-out slide, a hit is a cell in the brightest 10% by measured fluorescence. The primary screen selects 96 cells per slide and averages precision equally over eight markers.
 
