@@ -155,7 +155,7 @@ def test_plot_command_writes_all_paper_figures(tmp_path, monkeypatch):
     tables = Path(__file__).resolve().parents[1] / "data"
     monkeypatch.setattr(sys, "argv", ["plot.py", str(tables), str(tmp_path)])
     plot.main()
-    figures = {"screening-gap", "graded-cutoff-sweep", "pairing", "grade-resolution",
+    figures = {"standard-width", "screening-gap", "graded-cutoff-sweep", "pairing", "grade-resolution",
                "field-benchmark", "field-ablation", "field-ablation-width"}
     assert {path.name for path in tmp_path.iterdir()} == {
         f"{figure}.{ext}" for figure in figures for ext in ("pdf", "png")
@@ -191,3 +191,42 @@ def test_quota_figures_trace_every_selected_prefix(tmp_path, monkeypatch):
     finally:
         for fig in charts.values():
             plt.close(fig)
+
+
+def test_standard_width_excludes_internal_controls_and_final_model(tmp_path, monkeypatch):
+    tables = Path(__file__).resolve().parents[1] / "data"
+    charts = {}
+    monkeypatch.setattr(plot, "save", lambda fig, dest, name: charts.update({name: fig}))
+    plot.standard_width(tables, tmp_path)
+    fig = charts["standard-width"]
+    try:
+        values = pd.read_csv(tables / "feature_crossover/extended_yields.csv").pivot(
+            index="components", columns="method", values="hits"
+        )
+        labels = {"Raw MSE": "raw", "Logistic": "classify10", "RankNet": "RankNet",
+                  "ListNet": "ListNet", "ListMLE": "ListMLE"}
+        curves = {line.get_label(): line for line in fig.axes[0].lines}
+        assert set(curves) == set(labels)
+        for label, method in labels.items():
+            np.testing.assert_allclose(curves[label].get_ydata(), values[method] * 100 / 96)
+    finally:
+        plt.close(fig)
+
+
+def test_nested_resolution_uses_the_panel_specific_exact_target(tmp_path, monkeypatch):
+    tables = Path(__file__).resolve().parents[1] / "data"
+    charts = {}
+    monkeypatch.setattr(plot, "save", lambda fig, dest, name: charts.update({name: fig}))
+    plot.nested_resolution(tables, tmp_path)
+    fig = charts["grade-resolution"]
+    try:
+        rows = pd.read_csv(tables / "graded_support/label_resolution.csv",
+                           dtype={"bands_above_gate": str}).set_index(["components", "bands_above_gate"])
+        for axis, width in zip(fig.axes, (8, 128)):
+            exact, bands = axis.lines
+            np.testing.assert_array_equal(bands.get_xdata(), [1, 2, 3, 4, 8, 16])
+            expected = rows.loc[width].loc[["1", "2", "3", "4", "8", "16"], "precision_pct"]
+            np.testing.assert_allclose(bands.get_ydata(), expected)
+            np.testing.assert_allclose(exact.get_ydata(), rows.loc[(width, "exact"), "precision_pct"])
+    finally:
+        plt.close(fig)

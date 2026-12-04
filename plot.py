@@ -96,6 +96,20 @@ def ranking_precision_figure(precision, dpi=100):
     return fig, ax
 
 
+def standard_width(tables, dest):
+    """Compare standard training objectives before introducing either target change."""
+    frame = pd.read_csv(tables / "feature_crossover/extended_yields.csv")
+    hits = frame.pivot(index="components", columns="method", values="hits")
+    names = {"raw": "Raw MSE", "classify10": "Logistic", "RankNet": "RankNet",
+             "ListNet": "ListNet", "ListMLE": "ListMLE"}
+    precision = hits[list(names)].rename(columns=names) * PERCENT_PER_HIT
+    fig, ax = ranking_precision_figure(precision)
+    fig.set_size_inches(WIDTH, 2.97)
+    fig.subplots_adjust(left=0.106, right=0.979, bottom=0.17, top=0.867)
+    ax.set_ylim(20, 60)
+    save(fig, dest, "standard-width")
+
+
 def screening_gap(tables, dest):
     directory = tables / "feature_crossover"
     extension = directory / "extended_yields.csv"
@@ -281,6 +295,33 @@ def grade_resolution(tables, dest):
     save(fig, dest, "grade-resolution")
 
 
+def nested_resolution(tables, dest):
+    """Hold the upper-fifth cutoff and binary-fit penalty fixed in each comparison."""
+    table = pd.read_csv(tables / "graded_support/label_resolution.csv", dtype={"bands_above_gate": str})
+    bands = [1, 2, 3, 4, 8, 16]
+    fig, axes = plt.subplots(1, 2, figsize=(WIDTH, 2.42), sharey=True)
+    fig.subplots_adjust(left=0.106, right=0.986, bottom=0.207, top=0.79, wspace=0.17)
+    for ax, dimension, title in zip(axes, [8, 128],
+                                    ["8 features, all training fields", "128 features, 64 fields per marker"]):
+        scores = table.loc[table.components == dimension].set_index("bands_above_gate").precision_pct
+        ax.set_xscale("log", base=2)
+        ax.set_xticks(bands, labels=bands)
+        ax.set_xlim(.91, 17.6)
+        ax.set_ylim(32, 52)
+        ax.set_yticks([35, 40, 45, 50])
+        ax.set_title(title, loc="left", fontsize=8.2, pad=5)
+        ref = ax.axhline(scores.at["exact"], color=GREY, linestyle=(0, (4, 2)), linewidth=1.0)
+        trace, = ax.plot(bands, scores.loc[list(map(str, bands))], "-o", color=TEAL,
+                         linewidth=1.7, markersize=3.3)
+        ax.set_xlabel("Bands above the cutoff")
+        ax.minorticks_off()
+        guide(ax, "y")
+    axes[0].set_ylabel("Mean Precision@96 (%)")
+    fig.legend([trace, ref], ["Calibrated bands", "Exact log excess"], loc="upper center",
+               ncol=2, frameon=False, borderaxespad=0.15, columnspacing=1.8, handlelength=2.1)
+    save(fig, dest, "grade-resolution")
+
+
 BENCHMARK_LINES = (
     ("field_upper_tail", "Field-adjusted (ours)", "#00736F", "-", "o"),
     ("raw", "Raw MSE", "#303B3D", "-", "s"),
@@ -388,9 +429,14 @@ def main():
         }
     )
     screening_gap(args.tables, args.figures)
+    if (args.tables / "feature_crossover/extended_yields.csv").is_file():
+        standard_width(args.tables, args.figures)
     cutoff_sweep(args.tables / "grade_cutoff/curves.csv", args.figures)
     pairing(args.tables, args.figures)
-    grade_resolution(args.tables, args.figures)
+    if (args.tables / "graded_support/label_resolution.csv").is_file():
+        nested_resolution(args.tables, args.figures)
+    else:
+        grade_resolution(args.tables, args.figures)
     field_dir = args.tables / "field_adjustment"
     if (field_dir / "shortlist_curve.csv").is_file():
         field_benchmark(field_dir, args.figures)

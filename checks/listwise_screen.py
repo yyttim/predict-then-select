@@ -29,12 +29,12 @@ TRAINING_FIELDS = 64
 ALL_METHODS = ("raw", "classify10", "RankNet", "Z20", "ordinal_ridge", "ListNet")
 
 
-def ordinal_slope(x, y, folds, penalties):
-    """Select the ridge penalty by squared error on training-defined levels 0 to 3."""
+def graded_ridge_readout(x, y, folds, penalties, encode):
+    """Tune a ridge fit, recomputing grades from the training side of each fold."""
     errors = np.zeros(len(penalties))
     for fold in [*np.unique(folds), None]:
         train = np.ones(len(x), dtype=bool) if fold is None else folds != fold
-        levels = relevance_levels(y, y[train])
+        levels = encode(y, y[train])
         center = x[train].mean(axis=0)
         mean = levels[train].mean()
         design = x[train] - center
@@ -42,12 +42,16 @@ def ordinal_slope(x, y, folds, penalties):
         cov = vec.T @ (design.T @ (levels[train] - mean)) / train.sum()
         if fold is None:
             penalty = penalties[errors.argmin()]
-            return vec @ (cov / (eig + penalty))
+            return vec @ (cov / (eig + penalty)), penalty
         val = (x[~train] - center) @ vec
         for j, penalty in enumerate(penalties):
             pred = val @ (cov / (eig + penalty)) + mean
             errors[j] += np.square(pred - levels[~train]).sum()
     raise ValueError("At least one source fold is required")
+
+
+def ordinal_slope(x, y, folds, penalties):
+    return graded_ridge_readout(x, y, folds, penalties, relevance_levels)[0]
 
 
 def listwise_slopes(x, y, folds):

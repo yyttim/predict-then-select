@@ -1,0 +1,5 @@
+method,hits_per_96,precision_pct
+raw_mse,29.5,30.7291667
+binary_mse,32.875,34.2447917
+four_grade_mse,38.75,40.3645833
+four_grade_listnet,41.25,42.96875
