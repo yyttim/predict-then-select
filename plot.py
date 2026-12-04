@@ -48,6 +48,8 @@ def legend(fig, handles, labels):
 def ranking_precision_figure(precision, dpi=100):
     """Compare absolute screening precision across measured feature counts."""
     fig, ax = plt.subplots(figsize=(5.5, 3.75), dpi=dpi)
+    if "Raw MSE" in precision and "MSE" not in precision:
+        precision = precision.rename(columns={"Raw MSE": "MSE"})
     if "Ours" in precision and "Upper-tail MSE" not in precision:
         precision = precision.rename(columns={"Ours": "Upper-tail MSE"})
     adjusted = "Field-adjusted (ours)" in precision.columns
@@ -55,12 +57,12 @@ def ranking_precision_figure(precision, dpi=100):
     x = np.log2(precision.index.to_numpy())
     # Draw the proposed readout last so it stays visible near the four-grade fit.
     styles = [
-        ("RankNet", "#A55C3C", "^", (0, (2.6, 1.4)), 1.2, 3.4, "white"),
-        ("Logistic", "#747D82", "x", ":", 1.15, 3.8, "#747D82"),
-        ("ListNet", "#536B95", "D", "-.", 1.2, 3.1, "white"),
-        ("ListMLE", "#94762A", "^", "--", 1.2, 3.3, "white"),
+        ("RankNet", "#AD6541", "^", "-", 1.2, 3.4, "white"),
+        ("Logistic", "#A24D89", "x", "-", 1.15, 3.8, "#A24D89"),
+        ("ListNet", "#3278A5", "D", "-", 1.2, 3.1, "white"),
+        ("ListMLE", "#907122", "v", "-", 1.2, 3.3, "white"),
         ("Four-grade MSE", "#94762A", "o", "--", 1.2, 3.6, "white"),
-        ("Raw MSE", "#303B3D", "s", "-", 1.35, 2.9, "#303B3D"),
+        ("MSE", "#303B3D", "s", "-", 1.35, 2.9, "#303B3D"),
         ("Upper-tail MSE", "#577F80", "v", "--", 1.35, 3.4, "white"),
         ("Field-adjusted (ours)", "#00736F", "o", "-", 2.05, 3.9, "#00736F"),
     ]
@@ -76,7 +78,7 @@ def ranking_precision_figure(precision, dpi=100):
     ax.set_ylim(20, 62)
     ax.set_xticks(x, labels=precision.index)
     ax.set_yticks([20, 30, 40, 50, 60])
-    ax.set_xlabel("Image components (log scale)", fontsize=8.5)
+    ax.set_xlabel("Number of principal components (log scale)", fontsize=8.5)
     ax.set_ylabel("Mean Precision@96 (%)", fontsize=8.5)
     ax.tick_params(labelsize=7.6, length=2.6, pad=2.7)
     ax.grid(axis="y", color="#E2E6E7", linewidth=0.6)
@@ -86,7 +88,7 @@ def ranking_precision_figure(precision, dpi=100):
         ax.spines[spine].set_color("#939EA0")
         ax.spines[spine].set_linewidth(0.65)
 
-    order = [name for name in ("Field-adjusted (ours)", "Upper-tail MSE", "Raw MSE", "Four-grade MSE",
+    order = [name for name in ("Field-adjusted (ours)", "Upper-tail MSE", "MSE", "Four-grade MSE",
                                "ListNet", "ListMLE", "RankNet", "Logistic") if name in handles]
     key = ax.legend([handles[name] for name in order], order, loc="lower center", ncol=3 if adjusted else len(order),
                     bbox_to_anchor=(0.5, 1.01), frameon=False, borderaxespad=0.12,
@@ -100,9 +102,9 @@ def standard_width(tables, dest):
     """Compare standard training objectives before introducing either target change."""
     frame = pd.read_csv(tables / "feature_crossover/extended_yields.csv")
     hits = frame.pivot(index="components", columns="method", values="hits")
-    names = {"raw": "Raw MSE", "classify10": "Logistic", "RankNet": "RankNet",
+    names = {"raw": "MSE", "classify10": "Logistic", "RankNet": "RankNet",
              "ListNet": "ListNet", "ListMLE": "ListMLE"}
-    precision = hits[list(names)].rename(columns=names) * PERCENT_PER_HIT
+    precision = hits.loc[:256, list(names)].rename(columns=names) * PERCENT_PER_HIT
     fig, ax = ranking_precision_figure(precision)
     fig.set_size_inches(WIDTH, 2.97)
     fig.subplots_adjust(left=0.106, right=0.979, bottom=0.17, top=0.867)
@@ -114,7 +116,7 @@ def screening_gap(tables, dest):
     directory = tables / "feature_crossover"
     extension = directory / "extended_yields.csv"
     if extension.exists():
-        labels = {"Z20": "Upper-tail MSE", "raw": "Raw MSE", "ordinal_ridge": "Four-grade MSE",
+        labels = {"Z20": "Upper-tail MSE", "raw": "MSE", "ordinal_ridge": "Four-grade MSE",
                   "ListNet": "ListNet", "RankNet": "RankNet", "classify10": "Logistic"}
         hits = pd.read_csv(extension).pivot(index="components", columns="method", values="hits")
         if "field_upper_tail" in hits:
@@ -128,7 +130,7 @@ def screening_gap(tables, dest):
         hits = pd.read_csv(directory / "yields.csv").pivot(index="components", columns="method", values="hits")
         grades = pd.read_csv(directory / "encoding_and_loss.csv").query("contrast == 'ordinal_ridge_minus_raw'").set_index("components")
         upper_tail = pd.read_csv(directory / "upper_tail.csv").set_index("components")["hits"]
-        precision = pd.DataFrame({"Upper-tail MSE": upper_tail, "Raw MSE": hits["raw"], "Four-grade MSE": hits["raw"] + grades["hits"],
+        precision = pd.DataFrame({"Upper-tail MSE": upper_tail, "MSE": hits["raw"], "Four-grade MSE": hits["raw"] + grades["hits"],
                                   "ListNet": hits["ListNet"], "RankNet": hits["RankNet"], "Logistic": hits["classify10"]}) * PERCENT_PER_HIT
     fig, _ = ranking_precision_figure(precision)
     save(fig, dest, "screening-gap")
@@ -322,32 +324,44 @@ def nested_resolution(tables, dest):
     save(fig, dest, "grade-resolution")
 
 
+def ordinal_levels(tables, dest):
+    data = pd.read_csv(tables / "graded_support/ordinal_levels.csv")
+    fig, ax = plt.subplots(figsize=(WIDTH, 2.48))
+    fig.subplots_adjust(left=.115, right=.98, bottom=.22, top=.94)
+    ax.plot(data.total_levels, data.precision_pct, "-o", color=TEAL, lw=1.5, ms=3.2)
+    ax.set(xlim=(1.7, 16.3), ylim=(30, 45), xticks=np.arange(2, 17, 2), yticks=[30, 35, 40, 45],
+           xlabel="Total number of label levels", ylabel="Mean Precision@96 (%)")
+    guide(ax, "y")
+    save(fig, dest, "ordinal-levels")
+
+
 BENCHMARK_LINES = (
     ("field_upper_tail", "Field-adjusted (ours)", "#00736F", "-", "o"),
-    ("raw", "Raw MSE", "#303B3D", "-", "s"),
-    ("ListMLE", "ListMLE", "#94762A", "--", "^"),
-    ("ListNet", "ListNet", "#536B95", "-.", "D"),
-    ("RankNet", "RankNet", "#A55C3C", (0, (2.6, 1.4)), "v"),
-    ("classify10", "Logistic", "#747D82", ":", "x"),
+    ("raw", "MSE", "#303B3D", "-", "s"),
+    ("ListMLE", "ListMLE", "#907122", "-", "v"),
+    ("ListNet", "ListNet", "#3278A5", "-", "D"),
+    ("RankNet", "RankNet", "#AD6541", "-", "^"),
+    ("classify10", "Logistic", "#A24D89", "-", "x"),
 )
 ABLATION_LINES = (
     ("field_upper_tail", "Both (ours)", "#00736F", "-", "o"),
-    ("raw_adjusted", "Field adjustment only", "#726581", "-.", "D"),
-    ("Z20", "Upper-tail only", "#94762A", "--", "^"),
-    ("raw", "Raw MSE", "#303B3D", "-", "s"),
+    ("raw_adjusted", "Field correction only", "#A24D89", "-", "D"),
+    ("raw_fully_centered", "Field correction only ($B_f=1$)", "#3278A5", "-", "v"),
+    ("Z20", "Upper-tail only", "#B77B10", "-", "^"),
+    ("raw", "MSE", "#303B3D", "-", "s"),
 )
 
 
 def screening_curves(precision, styles, dest, name, *, feature_width=False):
     """Plot measured widths or shortlist prefixes on a shared precision scale."""
-    fig, ax = plt.subplots(figsize=(WIDTH, 2.70))
+    fig, ax = plt.subplots(figsize=(WIDTH, 2.96))
     fig.subplots_adjust(left=0.107, right=0.978, bottom=0.19, top=0.80)
     x = precision.index.to_numpy()
     if feature_width:
         ax.set_xscale("log", base=2)
         ax.set_xlim(7.4, 695)
         ax.set_xticks(x, labels=x)
-        ax.set_xlabel("Image components (log scale)")
+        ax.set_xlabel("Number of principal components (log scale)")
         ax.set_ylim(27, 62)
         ax.set_yticks([30, 40, 50, 60])
         markers = None
@@ -355,8 +369,9 @@ def screening_curves(precision, styles, dest, name, *, feature_width=False):
         ax.set_xlim(0, x[-1] + 3)
         ax.set_xticks([1, 48, 96, 192, 288, 384])
         ax.set_xlabel("Cells selected per slide ($k$)")
-        ax.set_ylim(28, 60)
-        ax.set_yticks([30, 35, 40, 45, 50, 55, 60])
+        bottom = 40 if name == "field-ablation" else 30
+        ax.set_ylim(bottom, 60)
+        ax.set_yticks(np.arange(bottom, 61, 5))
         ax.axvline(96, color="#9DA9AA", linestyle=(0, (2, 2)), linewidth=0.75, zorder=1)
         markers = [precision.index.get_loc(96)]
     handles = {}
@@ -372,7 +387,7 @@ def screening_curves(precision, styles, dest, name, *, feature_width=False):
     ax.tick_params(labelsize=7.5)
     ordered = [handles[entry[0]] for entry in styles]
     key = ax.legend(handles=ordered, loc="lower center", bbox_to_anchor=(0.5, 1.03),
-                    ncol=3 if len(styles) == 6 else 2, frameon=False, fontsize=7.8,
+                    ncol=3 if len(styles) >= 5 else 2, frameon=False, fontsize=7.8,
                     handlelength=1.85, columnspacing=1.45, handletextpad=0.45,
                     borderaxespad=0.1)
     key.get_texts()[0].set_color("#00736F")
@@ -387,13 +402,15 @@ def field_benchmark(directory, dest):
 
 def field_ablation(directory, dest):
     precision = pd.read_csv(directory / "shortlist_curve.csv").set_index("k")
-    screening_curves(precision, ABLATION_LINES, dest, "field-ablation")
+    styles = [entry for entry in ABLATION_LINES if entry[0] in precision]
+    screening_curves(precision, styles, dest, "field-ablation")
 
 
 def field_ablation_width(directory, dest):
     hits = pd.read_csv(directory / "field_ablation_curve.csv").set_index("components")
     precision = hits.rename(columns={"upper_tail": "Z20", "adjusted": "field_upper_tail"}) * PERCENT_PER_HIT
-    screening_curves(precision, ABLATION_LINES, dest, "field-ablation-width", feature_width=True)
+    styles = [entry for entry in ABLATION_LINES if entry[0] in precision]
+    screening_curves(precision, styles, dest, "field-ablation-width", feature_width=True)
 
 
 def main():
@@ -437,6 +454,8 @@ def main():
         nested_resolution(args.tables, args.figures)
     else:
         grade_resolution(args.tables, args.figures)
+    if (args.tables / "graded_support/ordinal_levels.csv").is_file():
+        ordinal_levels(args.tables, args.figures)
     field_dir = args.tables / "field_adjustment"
     if (field_dir / "shortlist_curve.csv").is_file():
         field_benchmark(field_dir, args.figures)

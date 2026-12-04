@@ -44,13 +44,20 @@ def adjust_field_means(target, fields):
 ABLATION_METHODS = ("raw", "raw_adjusted", "upper_tail", "adjusted")
 
 
-def _field_slopes(x, fluorescence, fields, folds, *, ablation):
+def known_icc(target, group, counts, rho):
+    """Shrink field means using the supplied intraclass correlation (one gives full centering)."""
+    means = np.bincount(group, weights=target) / counts
+    weight = counts * rho / (1 + (counts - 1) * rho)
+    return target - (weight * (means - target.mean()))[group]
+
+
+def _field_slopes(x, fluorescence, fields, folds, *, ablation, full_centering=False):
     unique_folds = np.unique(folds)
     if len(unique_folds) < 2 or len(np.unique(fields)) != sum(
         len(np.unique(fields[folds == fold])) for fold in unique_folds
     ):
         raise ValueError("Use at least two folds of disjoint training fields")
-    count = len(ABLATION_METHODS) if ablation else 1
+    count = (len(ABLATION_METHODS) if ablation else 1) + int(full_centering)
     error = np.zeros((len(PENALTIES), count))
     for fold in (*unique_folds, None):
         fit = np.ones(len(x), dtype=bool) if fold is None else folds != fold
@@ -60,6 +67,10 @@ def _field_slopes(x, fluorescence, fields, folds, *, ablation):
             raw_adjusted, _ = adjust_field_means(raw[fit], fields[fit])
             labels = np.column_stack((raw[fit], raw_adjusted, excess[fit], adjusted))
             validation_labels = np.column_stack((raw, raw, excess, excess))[~fit]
+            if full_centering:
+                _, group, counts = np.unique(fields[fit], return_inverse=True, return_counts=True)
+                labels = np.column_stack((labels, known_icc(raw[fit], group, counts, 1.0)))
+                validation_labels = np.column_stack((validation_labels, raw[~fit]))
         else:
             labels = adjusted[:, None]
             validation_labels = excess[~fit, None]
@@ -83,9 +94,11 @@ def field_adjusted_slope(x, fluorescence, fields, folds):
     return slopes[:, 0], rho, penalties[0]
 
 
-def field_ablation_slopes(x, fluorescence, fields, folds):
-    """Fit raw and upper-tail targets with and without training-field adjustment."""
-    slopes, _, _ = _field_slopes(x, fluorescence, fields, folds, ablation=True)
+def field_ablation_slopes(x, fluorescence, fields, folds, *, full_centering=False):
+    """Fit both targets with and without shrinkage; optionally append fully centered intensity."""
+    slopes, _, _ = _field_slopes(
+        x, fluorescence, fields, folds, ablation=True, full_centering=full_centering
+    )
     return slopes
 
 

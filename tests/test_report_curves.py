@@ -38,10 +38,10 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
         levels = pd.read_csv(directory / "yields.csv").pivot(index="components", columns="method", values="hits")
         grades = pd.read_csv(directory / "encoding_and_loss.csv").query("contrast == 'ordinal_ridge_minus_raw'").set_index("components")
         upper = pd.read_csv(directory / "upper_tail.csv").set_index("components").hits
-        expected = pd.DataFrame({"Upper-tail MSE": upper, "Raw MSE": levels.raw, "Four-grade MSE": levels.raw + grades.hits,
+        expected = pd.DataFrame({"Upper-tail MSE": upper, "MSE": levels.raw, "Four-grade MSE": levels.raw + grades.hits,
                                  "ListNet": levels.ListNet, "RankNet": levels.RankNet, "Logistic": levels.classify10}) * factor
         expanded = pd.read_csv(directory / "extended_yields.csv").pivot(index="components", columns="method", values="hits")
-        labels = {"Z20": "Upper-tail MSE", "raw": "Raw MSE", "ordinal_ridge": "Four-grade MSE",
+        labels = {"Z20": "Upper-tail MSE", "raw": "MSE", "ordinal_ridge": "Four-grade MSE",
                   "ListNet": "ListNet", "RankNet": "RankNet", "classify10": "Logistic"}
         labels["field_upper_tail"] = "Field-adjusted (ours)"
         labels["ListMLE"] = "ListMLE"
@@ -59,7 +59,7 @@ def test_plot_precision_uses_the_screening_quota(tmp_path, monkeypatch):
         assert axis.get_ylim() == (20, 62)
         np.testing.assert_array_equal(axis.get_yticks(), [20, 30, 40, 50, 60])
         assert [t.get_text() for t in axis.get_legend().get_texts()] == [
-            "Field-adjusted (ours)", "Raw MSE", "ListNet", "ListMLE", "RankNet", "Logistic"
+            "Field-adjusted (ours)", "MSE", "ListNet", "ListMLE", "RankNet", "Logistic"
         ]
         assert not axis.texts and not axis.child_axes
 
@@ -156,7 +156,7 @@ def test_plot_command_writes_all_paper_figures(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["plot.py", str(tables), str(tmp_path)])
     plot.main()
     figures = {"standard-width", "screening-gap", "graded-cutoff-sweep", "pairing", "grade-resolution",
-               "field-benchmark", "field-ablation", "field-ablation-width"}
+               "ordinal-levels", "field-benchmark", "field-ablation", "field-ablation-width"}
     assert {path.name for path in tmp_path.iterdir()} == {
         f"{figure}.{ext}" for figure in figures for ext in ("pdf", "png")
     }
@@ -168,10 +168,11 @@ def test_quota_figures_trace_every_selected_prefix(tmp_path, monkeypatch):
     monkeypatch.setattr(plot, "save", lambda fig, dest, name: charts.update({name: fig}))
     plotted = {
         "field-benchmark": {"Field-adjusted (ours)": "field_upper_tail",
-                            "Raw MSE": "raw", "Logistic": "classify10", "ListNet": "ListNet",
+                            "MSE": "raw", "Logistic": "classify10", "ListNet": "ListNet",
                             "ListMLE": "ListMLE", "RankNet": "RankNet"},
         "field-ablation": {"Both (ours)": "field_upper_tail", "Upper-tail only": "Z20",
-                           "Raw MSE": "raw", "Field adjustment only": "raw_adjusted"},
+                           "MSE": "raw", "Field correction only": "raw_adjusted",
+                           "Field correction only ($B_f=1$)": "raw_fully_centered"},
     }
     try:
         plot.field_benchmark(tables, tmp_path)
@@ -187,7 +188,7 @@ def test_quota_figures_trace_every_selected_prefix(tmp_path, monkeypatch):
                 values = data[expected[line.get_label()]]
                 np.testing.assert_allclose(line.get_ydata(), values)
                 assert values.between(*axis.get_ylim()).all()
-            assert axis.get_xscale() == "linear" and axis.get_ylim() == (28, 60)
+            assert axis.get_xscale() == "linear" and axis.get_ylim() == ((40, 60) if name == "field-ablation" else (30, 60))
     finally:
         for fig in charts.values():
             plt.close(fig)
@@ -203,12 +204,12 @@ def test_standard_width_excludes_internal_controls_and_final_model(tmp_path, mon
         values = pd.read_csv(tables / "feature_crossover/extended_yields.csv").pivot(
             index="components", columns="method", values="hits"
         )
-        labels = {"Raw MSE": "raw", "Logistic": "classify10", "RankNet": "RankNet",
+        labels = {"MSE": "raw", "Logistic": "classify10", "RankNet": "RankNet",
                   "ListNet": "ListNet", "ListMLE": "ListMLE"}
         curves = {line.get_label(): line for line in fig.axes[0].lines}
         assert set(curves) == set(labels)
         for label, method in labels.items():
-            np.testing.assert_allclose(curves[label].get_ydata(), values[method] * 100 / 96)
+            np.testing.assert_allclose(curves[label].get_ydata(), values.loc[:256, method] * 100 / 96)
     finally:
         plt.close(fig)
 

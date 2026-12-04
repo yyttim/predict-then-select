@@ -10,7 +10,7 @@ from scipy.linalg import cho_factor, cho_solve, eigh
 from threadpoolctl import threadpool_limits
 
 from checks.calibrated_bands import REPEAT_SEEDS
-from checks.field_upper_tail import adjust_field_means
+from checks.field_upper_tail import adjust_field_means, known_icc
 from checks.listnet import relevance_levels
 from checks.objective_families import targets
 from checks.screening_metrics import hit_labels
@@ -29,12 +29,6 @@ COMPARISONS = (
     ("raw_adjusted", "raw"),
     ("four_grade_adjusted", "four_grade"),
 )
-
-
-def known_icc(target, group, counts, rho):
-    means = np.bincount(group, weights=target) / counts
-    weight = counts * rho / (1 + (counts - 1) * rho)
-    return target - (weight * (means - target.mean()))[group]
 
 
 def control_slopes(x, y, fields, folds, seed, marker, primary):

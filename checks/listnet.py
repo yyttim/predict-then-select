@@ -6,14 +6,12 @@ from scipy.optimize import minimize
 from scipy.special import logsumexp, softmax
 
 
-def relevance_levels(y, reference):
-    """Assign grades 0 to 3 at the training sample's upper 20%, 10% and 5% cutoffs."""
+def relevance_levels(y, reference, upper_percent=(20, 10, 5)):
+    """Count training-set percentile thresholds crossed by each measurement."""
     ordered = np.sort(reference)
-    cuts = [
-        ordered[-min(len(ordered), max(2, (len(ordered) * q + 99) // 100))]
-        for q in (20, 10, 5)
-    ]
-    return np.sum(np.asarray(y)[:, None] >= cuts, axis=1)
+    sizes = np.ceil(len(ordered) * np.asarray(upper_percent) / 100).astype(int)
+    cuts = ordered[-np.clip(sizes, 2, len(ordered))]
+    return np.searchsorted(np.sort(cuts), y, side="right")
 
 
 def loss(w, features, target_probs, penalty):

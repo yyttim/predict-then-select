@@ -79,3 +79,7 @@ def test_resolution_and_loss_tables_recover_original_anchors():
     np.testing.assert_allclose(steps.loc[["raw_mse", "four_grade_mse", "four_grade_listnet"]],
                                benchmark.loc[["raw", "ordinal_ridge", "ListNet"]])
     assert steps.binary_mse == early.at["1", "hits_per_96"]
+    ordinal = pd.read_csv(data / "graded_support/ordinal_levels.csv").set_index("total_levels")
+    np.testing.assert_array_equal(ordinal.index, np.arange(2, 17))
+    np.testing.assert_allclose(ordinal.loc[[2, 4], "hits_per_96"], steps.loc[["binary_mse", "four_grade_mse"]])
+    np.testing.assert_allclose(ordinal.precision_pct, ordinal.hits_per_96 * 100 / 96)

@@ -12,14 +12,15 @@ from threadpoolctl import threadpool_limits
 from checks.capacity import pool_cutoffs, ranked_precision
 from checks.field_upper_tail import ABLATION_METHODS, field_ablation_slopes
 from checks.listmle import listmle_readout
-from checks.screening_metrics import METRICS, metrics
 from checks.listwise_screen import ALL_METHODS, all_slopes
+from checks.screening_metrics import METRICS, metrics
 from reproduce import SEEDS, family_bounds, field_draw, open_bundle, paired_resamples, read_marker
 
 
 QUOTAS = np.arange(1, 385)
 ANCHORS = (48, 96, 192)
-METHODS = (*ALL_METHODS, "ListMLE", "raw_adjusted", "field_upper_tail")
+CURVE_CONTROLS = (*ALL_METHODS, "ListMLE", "raw_adjusted")
+METHODS = (*CURVE_CONTROLS, "field_upper_tail", "raw_fully_centered")
 STANDARD_CONTROLS = ("raw", "classify10", "RankNet", "ListNet", "ListMLE", "Z20")
 
 
@@ -53,8 +54,9 @@ def marker_curves(task):
             y, fields = train["fluorescence"][fit], train["field"][fit]
             conventional = all_slopes(x[fit], y, folds)
             mle, _ = listmle_readout(x[fit], y, train["ids"][fit], folds)
-            ablations = field_ablation_slopes(x[fit], y, fields, folds)
-            adjusted = ablations[:, [ABLATION_METHODS.index("raw_adjusted"), ABLATION_METHODS.index("adjusted")]]
+            ablations = field_ablation_slopes(x[fit], y, fields, folds, full_centering=True)
+            adjusted = ablations[:, [ABLATION_METHODS.index("raw_adjusted"),
+                                      ABLATION_METHODS.index("adjusted"), -1]]
             scores = xt @ np.column_stack((conventional, mle, adjusted))
             mle_metrics += metrics(scores[:, METHODS.index("ListMLE")], held["ids"], hit, fluorescence_ranks)
             order = np.stack([np.lexsort((held["ids"], -s)) for s in scores.T])
@@ -80,11 +82,12 @@ def main():
         args.out / "shortlist_curve.csv", float_format="%.10g"
     )
 
-    differences = bootstrap[:, [-1], :] - bootstrap[:, :-1, :]
+    proposed = METHODS.index("field_upper_tail")
+    differences = bootstrap[:, [proposed], :] - bootstrap[:, [METHODS.index(m) for m in CURVE_CONTROLS], :]
     flat = differences.reshape(len(bootstrap), -1)
     lo, hi = family_bounds(flat)
     intervals = pd.DataFrame(
-        [(k, method) for method in METHODS[:-1] for k in ANCHORS], columns=["k", "baseline"]
+        [(k, method) for method in CURVE_CONTROLS for k in ANCHORS], columns=["k", "baseline"]
     )
     intervals["gain_pp"], intervals["lo_pp"], intervals["hi_pp"] = flat[0], lo, hi
     intervals.to_csv(args.out / "shortlist_contrasts.csv", index=False, float_format="%.10g")
@@ -95,12 +98,19 @@ def main():
 
     counts = bootstrap[:, :, ANCHORS.index(96)] * (96 / 100)
     baseline = counts[:, [METHODS.index(m) for m in STANDARD_CONTROLS]]
-    gains = counts[:, [-1]] - baseline
+    gains = counts[:, [proposed]] - baseline
     lo, hi = family_bounds(gains)
     pd.DataFrame({
-        "baseline": STANDARD_CONTROLS, "adjusted_hits": counts[0, -1], "baseline_hits": baseline[0],
+        "baseline": STANDARD_CONTROLS, "adjusted_hits": counts[0, proposed], "baseline_hits": baseline[0],
         "gain": gains[0], "lo": lo, "hi": hi,
     }).to_csv(args.out / "standard_contrasts.csv", index=False, float_format="%.10g")
+
+    pairs = [("raw_fully_centered", "raw"), ("raw_adjusted", "raw_fully_centered"), ("raw_adjusted", "raw")]
+    gains = np.column_stack([counts[:, METHODS.index(a)] - counts[:, METHODS.index(b)] for a, b in pairs])
+    lo, hi = family_bounds(gains)
+    centering = pd.DataFrame(pairs, columns=["method", "reference"])
+    centering["gain"], centering["lo"], centering["hi"] = gains[0], lo, hi
+    centering.to_csv(args.out / "centering_contrasts.csv", index=False, float_format="%.10g")
 
 
 if __name__ == "__main__":

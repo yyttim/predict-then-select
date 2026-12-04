@@ -1,0 +1,4 @@
+method,reference,gain,lo,hi
+raw_fully_centered,raw,1.871875,0.2550821526,3.488667847
+raw_adjusted,raw_fully_centered,0.565625,-0.19078587,1.32203587
+raw_adjusted,raw,2.4375,1.06512683,3.80987317

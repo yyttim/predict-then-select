@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from checks.shortlist_curve import ANCHORS, METHODS, QUOTAS, STANDARD_CONTROLS, precision_curve
+from checks.shortlist_curve import ANCHORS, CURVE_CONTROLS, METHODS, QUOTAS, STANDARD_CONTROLS, precision_curve
 
 
 def test_each_point_uses_all_hits_in_exactly_k_places():
@@ -29,6 +29,8 @@ def test_96_point_reproduces_conventional_models_and_both_target_ablations():
     expected["ListMLE"] = 96 * mle.at["mean", "precision_at_96"]
     expected["raw_adjusted"] = controls.at[("raw_adjusted", "raw"), "method_hits"]
     expected["field_upper_tail"] = controls.at[("adjusted", "upper_tail"), "method_hits"]
+    centering = pd.read_csv(data / "centering_contrasts.csv").set_index(["method", "reference"])
+    expected["raw_fully_centered"] = expected["raw"] + centering.at[("raw_fully_centered", "raw"), "gain"]
     np.testing.assert_allclose(curve.loc[96], [expected[m] * 100 / 96 for m in METHODS])
     for m in METHODS:
         increments = np.diff(np.r_[0, curve.index * curve[m] / 100])
@@ -40,7 +42,8 @@ def test_comparison_intervals_and_listmle_metrics_match_the_observed_curve():
     data = Path(__file__).resolve().parents[1] / "data/field_adjustment"
     curve = pd.read_csv(data / "shortlist_curve.csv").set_index("k")
     intervals = pd.read_csv(data / "shortlist_contrasts.csv")
-    assert len(intervals) == len(ANCHORS) * (len(METHODS) - 1)
+    assert len(intervals) == len(ANCHORS) * len(CURVE_CONTROLS)
+    assert set(intervals.baseline) == set(CURVE_CONTROLS)
     assert not intervals.duplicated(["k", "baseline"]).any()
     for row in intervals.itertuples():
         difference = curve.at[row.k, "field_upper_tail"] - curve.at[row.k, row.baseline]

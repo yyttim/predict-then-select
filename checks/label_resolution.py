@@ -1,6 +1,7 @@
 """Screen with nested grades at a fixed broad gate and a common ridge penalty."""
 import argparse
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from itertools import combinations
 from pathlib import Path
 
@@ -17,10 +18,25 @@ from reproduce import PENALTIES, SEEDS, family_bounds, field_draw, open_bundle, 
 
 BANDS = ("1", "2", "3", "4", "8", "16", "exact")
 STEP_METHODS = ("raw_mse", "binary_mse", "four_grade_mse", "four_grade_listnet")
+LEVEL_COUNTS = range(2, 17)
 
 
 def broad_gate(y, reference):
     return relevance_levels(y, reference) > 0
+
+
+def ordinal_hits(design, y, folds, held_x, ids, gold):
+    # Bisect the upper fifth successively, starting with its brighter half.
+    cuts = [20.] + [20 * j / parts for parts in (2, 4, 8, 16) for j in range(1, parts, 2)]
+    hits = np.zeros(len(ids), dtype=bool)
+    hits[gold[:(len(gold) + 9) // 10]] = True
+    counts = []
+    for levels in LEVEL_COUNTS:
+        encode = partial(relevance_levels, upper_percent=cuts[:levels - 1])
+        slope, _ = graded_ridge_readout(design, y, folds, PENALTIES, encode)
+        selected = np.lexsort((ids, -(held_x @ slope)))[:96]
+        counts.append(hits[selected].sum())
+    return counts
 
 
 def nested_grades(y):
@@ -60,6 +76,7 @@ def screen_marker(task):
         keep, folds = field_draw(source, 103, marker, fields=None)
         design = x[keep, :8]
         y = source["fluorescence"][keep]
+        ordinal = ordinal_hits(design, y, folds, xt[:, :8], ids, gold)
         grades, _ = nested_grades(y)
         binary, penalty = graded_ridge_readout(design, y, folds, PENALTIES, broad_gate)
         raw, _ = ridge_readouts(design, y[:, None], folds)
@@ -77,11 +94,11 @@ def screen_marker(task):
             _, penalties = ridge_readouts(design, member[:, None].astype(float), folds)
             slopes = band_slopes(design, grades, penalties[0])
             primary += weights[:, i, None] * shortlist_counts(xt[:, :128], slopes, ids, gold, block, draws)
-    return low, primary, steps
+    return low, primary, steps, ordinal
 
 
 def summarize(fits, out):
-    low, primary, steps = (np.mean(arm, axis=0) for arm in zip(*fits))
+    low, primary, steps, ordinal = (np.mean(arm, axis=0) for arm in zip(*fits))
     rows = []
     pairs = list(combinations(range(len(BANDS)), 2))
     for budget, width, arm in [("all", 8, low), ("64", 128, primary)]:
@@ -100,6 +117,9 @@ def summarize(fits, out):
     pd.DataFrame(rows, columns=cols).to_csv(out / "label_resolution.csv", index=False, float_format="%.9g")
     pd.DataFrame({"method": STEP_METHODS, "hits_per_96": steps[0], "precision_pct": steps[0] * 100 / 96}).to_csv(
         out / "label_loss.csv", index=False, float_format="%.9g"
+    )
+    pd.DataFrame({"total_levels": LEVEL_COUNTS, "hits_per_96": ordinal, "precision_pct": ordinal * 100 / 96}).to_csv(
+        out / "ordinal_levels.csv", index=False, float_format="%.10g"
     )
 
 
