@@ -11,7 +11,7 @@ from scipy.linalg import cho_factor, cho_solve
 from threadpoolctl import threadpool_limits
 
 from checks.calibrated_bands import GATES, band_targets
-from reproduce import SEEDS, field_draw, open_bundle, read_marker, ridge_readouts
+from reproduce import SEEDS, field_draw, hit_labels, open_bundle, read_marker, ridge_readouts
 
 TARGETS = ("membership", "four_bands", "exact")
 MASS_TARGETS = (*TARGETS, "hit_group_means")
@@ -42,10 +42,7 @@ def grade_fits(design, fluorescence, folds):
 
 
 def candidate_pool(features, fluorescence, ids):
-    order = np.lexsort((ids, -fluorescence))
-    hits = np.zeros(len(ids), dtype=bool)
-    hits[order[: (len(ids) + 9) // 10]] = True
-    return features, hits, ids
+    return features, hit_labels(fluorescence, ids), ids
 
 
 def update_correlation(first, second, i, j):

@@ -13,6 +13,7 @@ from reproduce import (
     SEEDS,
     field_draw,
     fluorescence_targets,
+    hit_labels,
     open_bundle,
     read_marker,
     ridge_readouts,
@@ -39,9 +40,7 @@ def screen(task):
     x, train = read_marker(root, 1, marker)
     z, held = read_marker(root, 0, marker)
     ids = held["ids"]
-    gold = np.lexsort((ids, -held["fluorescence"]))
-    high = np.zeros(len(ids), bool)
-    high[gold[: (len(ids) + 9) // 10]] = True
+    high = hit_labels(held["fluorescence"], ids)
     columns = [METHODS.index("raw"), METHODS.index("cens_log20%")]
     totals = np.zeros((2, 4), dtype=int)
     with threadpool_limits(1):

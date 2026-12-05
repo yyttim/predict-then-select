@@ -10,12 +10,11 @@ from scipy.linalg import eigh
 from scipy.stats import rankdata
 from threadpoolctl import threadpool_limits
 
-from checks.graded_support.study import label_targets
 from checks.listwise_screen import ALL_METHODS, all_slopes
 from checks.objective_families import targets
-from checks.screening_metrics import METRICS, METHODS, hit_labels, metrics
+from checks.screening_metrics import METRICS, METHODS, metrics, unadjusted_targets
 from reproduce import (
-    PENALTIES, SEEDS, family_bounds, field_draw, open_bundle, paired_resamples,
+    PENALTIES, SEEDS, family_bounds, field_draw, hits_from_order, open_bundle, paired_resamples,
     read_marker, ridge_readouts, shortlist_hits,
 )
 
@@ -109,7 +108,7 @@ def marker_result(task):
     x, held_x = x[:, :128], held_x[:, :128]
     ids = held["ids"]
     gold = np.lexsort((ids, -held["fluorescence"])).astype(np.int32)
-    hits = hit_labels(held["fluorescence"], ids)
+    hits = hits_from_order(gold)
     ranks = rankdata(held["fluorescence"])
     blocks, draws, weights = paired_resamples(held, 1, marker, len(SEEDS))
     counts = np.zeros((len(draws), 1 + len(ALL_METHODS) + len(METHODS)))
@@ -120,10 +119,7 @@ def marker_result(task):
             design = x[sample]
             y = train["fluorescence"][sample]
             slope, rho, _ = field_adjusted_slope(design, y, train["field"][sample], folds)
-            broad, nested, excess = label_targets(y).T
-            primary, _ = ridge_readouts(
-                design, np.column_stack((broad, nested, excess, nested - broad, y)), folds
-            )
+            primary, _ = ridge_readouts(design, unadjusted_targets(y), folds)
             candidates = np.column_stack((slope, all_slopes(design, y, folds), primary))
             scores = held_x @ candidates
             order = np.stack([np.lexsort((ids, -s)) for s in scores.T]).astype(np.int32)

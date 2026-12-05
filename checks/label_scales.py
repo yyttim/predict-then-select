@@ -7,7 +7,7 @@ import pandas as pd
 from scipy.stats import rankdata
 from threadpoolctl import threadpool_limits
 
-from reproduce import SEEDS, field_draw, open_bundle, read_marker, ridge_readouts
+from reproduce import SEEDS, field_draw, hit_labels, open_bundle, read_marker, ridge_readouts
 
 GATES = (20, 1)
 COLUMNS = ("membership_hits", "log_excess_hits", "raw_excess_hits", "percentile_excess_hits")
@@ -37,9 +37,7 @@ def marker_hits(root, marker):
     train_x, train = read_marker(root, 1, marker)
     held_x, held = read_marker(root, 0, marker)
     ids = held["ids"]
-    order = np.lexsort((ids, -held["fluorescence"]))
-    hit = np.zeros(len(ids), dtype=bool)
-    hit[order[: (len(ids) + 9) // 10]] = True
+    hit = hit_labels(held["fluorescence"], ids)
 
     counts = []
     for seed in SEEDS:

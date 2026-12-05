@@ -13,7 +13,10 @@ from threadpoolctl import threadpool_limits
 from checks.calibrated_bands import band_targets
 from checks.listnet import relevance_levels
 from checks.listwise_screen import graded_ridge_readout, listwise_slopes
-from reproduce import PENALTIES, SEEDS, family_bounds, field_draw, open_bundle, paired_resamples, read_marker, ridge_readouts, shortlist_hits
+from reproduce import (
+    PENALTIES, SEEDS, family_bounds, field_draw, hits_from_order, open_bundle,
+    paired_resamples, read_marker, ridge_readouts, shortlist_hits,
+)
 
 
 BANDS = ("1", "2", "3", "4", "8", "16", "exact")
@@ -28,8 +31,7 @@ def broad_gate(y, reference):
 def ordinal_hits(design, y, folds, held_x, ids, gold):
     # Bisect the upper fifth successively, starting with its brighter half.
     cuts = [20.] + [20 * j / parts for parts in (2, 4, 8, 16) for j in range(1, parts, 2)]
-    hits = np.zeros(len(ids), dtype=bool)
-    hits[gold[:(len(gold) + 9) // 10]] = True
+    hits = hits_from_order(gold)
     counts = []
     for levels in LEVEL_COUNTS:
         encode = partial(relevance_levels, upper_percent=cuts[:levels - 1])

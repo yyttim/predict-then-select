@@ -55,7 +55,6 @@ def ranking_precision_figure(precision, dpi=100):
     adjusted = "Field-adjusted (ours)" in precision.columns
     fig.subplots_adjust(left=0.105, right=0.978, bottom=0.138, top=0.855 if adjusted else 0.924)
     x = np.log2(precision.index.to_numpy())
-    # Draw the proposed readout last so it stays visible near the four-grade fit.
     styles = [
         ("RankNet", "#AD6541", "^", "-", 1.2, 3.4, "white"),
         ("Logistic", "#A24D89", "x", "-", 1.15, 3.8, "#A24D89"),

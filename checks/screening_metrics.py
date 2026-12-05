@@ -12,18 +12,16 @@ from threadpoolctl import threadpool_limits
 
 from checks.graded_support.study import label_targets
 from checks.listwise_screen import ALL_METHODS, all_slopes
-from reproduce import SEEDS, field_draw, open_bundle, read_marker, ridge_readouts
+from reproduce import SEEDS, field_draw, hit_labels, open_bundle, read_marker, ridge_readouts
 
 METHODS = ("broad_membership", "two_cutoffs", "upper_tail", "hit_membership", "raw")
 METRICS = ("spearman", "auroc", "average_precision", "ndcg_at_96", "precision_at_96", "recall_at_96")
 
 
-def hit_labels(fluorescence, ids):
-    """Select the brightest tenth on a slide, breaking fluorescence ties by cell ID."""
-    order = np.lexsort((ids, -fluorescence))
-    hit = np.zeros(len(ids), dtype=bool)
-    hit[order[: (len(ids) + 9) // 10]] = True
-    return hit
+def unadjusted_targets(fluorescence):
+    """Return the five fluorescence targets in METHODS order."""
+    broad, nested, excess = label_targets(fluorescence).T
+    return np.column_stack((broad, nested, excess, nested - broad, fluorescence))
 
 
 def metrics(score, ids, hit, fluorescence_ranks, k=96):
@@ -58,9 +56,7 @@ def screen_marker(task):
         for seed in SEEDS:
             take, folds = field_draw(train, seed, marker)
             y = train["fluorescence"][take]
-            broad, nested, excess = label_targets(y).T
-            labels = np.column_stack((broad, nested, excess, nested - broad, y))
-            coefficients, _ = ridge_readouts(x[take], labels, folds)
+            coefficients, _ = ridge_readouts(x[take], unadjusted_targets(y), folds)
             targets = test @ coefficients
             objectives = test @ all_slopes(x[take], y, folds)
             target_results.append([metrics(s, ids, hit, ranks) for s in targets.T])

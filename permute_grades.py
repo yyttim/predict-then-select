@@ -47,7 +47,7 @@ def shuffled_targets(flag, excess, fields, rng, within_field):
 
 
 def screen(scores, ids, truth, groups, draws):
-    # A short prefix usually fills all 96 slots even after resampling fields.
+    # Extend the ranked prefix if the resampled blocks do not fill all 96 places.
     orders = np.stack([np.lexsort((ids, -v)) for v in scores.T]).astype(np.int32)
     width = min(len(ids), 512)
     while True:
@@ -104,7 +104,7 @@ def marker_result(task):
     return means
 
 
-# Slide-block bootstrap calibration for the simultaneous intervals in Figure 3.
+# Paired block-bootstrap critical values for contrasts and cutoff interactions.
 CRITICAL = {
     "all positive cells": (2.80282805267709, 2.62083030117271),
     "within training field": (2.80965876981952, 2.54047842524299),

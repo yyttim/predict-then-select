@@ -31,7 +31,7 @@ def label_targets(fluorescence):
     excess = np.maximum(
         np.log(np.maximum(fluorescence, 0.001)) - np.log(max(broad, 0.001)), 0
     )
-    # Positive rescaling leaves the ridge shortlist unchanged and matches the study fits.
+    # Positive rescaling preserves the ridge ranking.
     mean_excess = excess[membership > 0].mean()
     if mean_excess > 0:
         excess /= mean_excess

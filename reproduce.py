@@ -73,6 +73,18 @@ def read_marker(root, batch, marker):
     return features[take].astype(float), data
 
 
+def hits_from_order(order):
+    """Mark the first ceil(N/10) cells in a slide's fluorescence ranking."""
+    hit = np.zeros(len(order), dtype=bool)
+    hit[order[: (len(order) + 9) // 10]] = True
+    return hit
+
+
+def hit_labels(fluorescence, ids):
+    """Mark the brightest tenth of a slide, breaking fluorescence ties by cell ID."""
+    return hits_from_order(np.lexsort((ids, -fluorescence)))
+
+
 def ridge_readouts(x, labels, folds):
     """Fit ridge (MSE + squared L2 penalty), selecting each target's penalty on source folds."""
     error = np.zeros((len(PENALTIES), labels.shape[1]))
@@ -158,8 +170,7 @@ def marker_screen(task):
     x, train = read_marker(root, 1, j)
     test, held = read_marker(root, 0, j)
     gold = np.lexsort((held["ids"], -held["fluorescence"])).astype(np.int32)
-    high = np.zeros(len(gold), dtype=bool)
-    high[gold[: (len(gold) + 9) // 10]] = True
+    high = hits_from_order(gold)
     block, draws, weights = paired_resamples(held, 1, j, len(SEEDS))
     total = np.zeros((1 + N_BOOT, 1 + 2 * len(CUTOFFS)))
     replacements = np.zeros((len(COMPARISONS), 3))

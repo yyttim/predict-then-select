@@ -14,6 +14,7 @@ from checks.ranknet import fit_ranknet
 from checks.ranksvm import fit_ranksvm
 from reproduce import (
     field_draw,
+    hits_from_order,
     open_bundle,
     paired_resamples,
     read_marker,
@@ -31,8 +32,7 @@ def screen_marker(task):
     keep, folds = field_draw(source_cells, 103, marker, fields=None)
     y = source_cells["fluorescence"][keep]
     gold = np.lexsort((held["ids"], -held["fluorescence"])).astype(np.int32)
-    is_hit = np.zeros(len(gold), dtype=bool)
-    is_hit[gold[: (len(gold) + 9) // 10]] = True
+    is_hit = hits_from_order(gold)
     blocks, draws, _ = paired_resamples(held, 1, marker, 1)
     results = []
     exchanges = []

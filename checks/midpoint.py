@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 from threadpoolctl import threadpool_limits
 
-from reproduce import SEEDS, field_draw, open_bundle, read_marker, ridge_readouts
+from reproduce import SEEDS, field_draw, hit_labels, open_bundle, read_marker, ridge_readouts
 
 
 def screen(task):
@@ -16,9 +16,7 @@ def screen(task):
     x, train = read_marker(root, 1, marker)
     z, held = read_marker(root, 0, marker)
     ids = held["ids"]
-    gold = np.lexsort((ids, -held["fluorescence"]))
-    high = np.zeros(len(ids), bool)
-    high[gold[: (len(ids) + 9) // 10]] = True
+    high = hit_labels(held["fluorescence"], ids)
     rows = []
     with threadpool_limits(1):
         for seed in SEEDS:

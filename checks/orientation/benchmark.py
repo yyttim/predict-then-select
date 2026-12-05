@@ -39,7 +39,6 @@ METHODS = (
     "spo_uniform",
 )
 
-# The first eight rows match the table in Appendix B.
 LABELS = {
     "raw": "Raw-intensity MSE",
     "log_excess20": "Upper-tail log-excess MSE",

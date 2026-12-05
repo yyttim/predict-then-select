@@ -32,8 +32,7 @@ COMPARISONS = (
 
 
 def control_slopes(x, y, fields, folds, seed, marker, primary):
-    # Learn cutoffs and offsets on fitting fields; tune each real model against
-    # its original, uncorrected target in held-out training blocks.
+    # Estimate offsets on fitting fields and validate against unadjusted targets.
     errors = np.zeros((len(PENALTIES), len(METHODS)))
     for fold in (*np.unique(folds), None):
         fit = np.ones(len(y), dtype=bool) if fold is None else folds != fold
@@ -64,8 +63,7 @@ def control_slopes(x, y, fields, folds, seed, marker, primary):
         adjusted_index = METHODS.index("adjusted")
         if not primary:
             return w[:, [base, adjusted_index]], rho, counts
-        # The placebo changes field membership alone while holding sizes and
-        # the true-field readout's selected penalty fixed.
+        # Permute membership, preserving field sizes and the true-field penalty.
         rng = np.random.default_rng([107667, int(seed), marker])
         placebo = []
         for _ in range(N_PERMUTATIONS):
