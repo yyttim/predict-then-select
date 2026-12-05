@@ -2,7 +2,7 @@
 
 Yuntian Yang and Yiyang Zhang, MIT 9.520, Group 6, Project 48
 
-[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v20.1/notebooks/cell_screening.ipynb) | [Figures](figures/paper) | [Results](data) | [Data and weights](https://drive.google.com/drive/folders/11x_W7KxUHk6uf56XWnxo7lTMsJaTcp54)
+[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v20.3/notebooks/cell_screening.ipynb) | [Figures](figures/paper) | [Results](data) | [Data and weights](https://drive.google.com/drive/folders/11x_W7KxUHk6uf56XWnxo7lTMsJaTcp54)
 
 A lab can select 96 cells for follow-up. Which image-based model finds the most cells with high expression of a chosen surface marker? In this BSCCMNIST study, a hit is a cell in the brightest 10% of its slide by measured fluorescence. The model ranks new cells from transmitted-light images alone.
 
@@ -14,7 +14,7 @@ Across eight held-out marker slides, the method achieved **51.14% mean Precision
 
 ![Mean precision for six methods as the number of cells selected per slide increases from 1 to 384. The field-adjusted model leads across the tested range.](figures/paper/field-benchmark.png)
 
-- **Training labels.** With all eligible fields and eight components, predicting four brightness levels with MSE recovered most of ListNet’s lead. At 96 components, MSE on measured fluorescence caught up. [Feature comparison](figures/paper/standard-width.pdf) | [Matched readouts](data/graded_support/label_loss.csv) | [Paired contrasts](data/graded_support/label_loss_contrasts.csv)
+- **Training labels.** With all eligible fields and eight components, changing the MSE target to four brightness levels gained 9.64 percentage points in Precision@96. Switching to ListNet on the same grades gained 2.60 points. The paired difference was 7.03 points (simultaneous 95% interval, 1.95 to 12.11). At 96 components, MSE on measured fluorescence caught up. [Feature comparison](figures/paper/standard-width.pdf) | [Matched readouts](data/graded_support/label_loss.csv) | [Paired contrasts](data/graded_support/label_loss_contrasts.csv)
 - **Field correction.** At 64 fields and 128 components, the upper-tail target alone reached 49.48% mean Precision@96. Adding field correction brought it to 51.14%. [Component ablation](figures/paper/field-ablation.pdf)
 
 ## Reproduce
