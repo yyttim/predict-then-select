@@ -1,0 +1,4 @@
+contrast,estimate_pp,lo_pp,hi_pp
+label_gain,9.635416667,6.136237146,13.13459619
+loss_gain,2.604166667,-0.1556284612,5.363961795
+label_gain_minus_loss_gain,7.03125,1.953125,12.109375

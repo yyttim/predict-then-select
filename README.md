@@ -14,7 +14,7 @@ Across eight held-out marker slides, the method achieved **51.14% mean Precision
 
 ![Mean precision for six methods as the number of cells selected per slide increases from 1 to 384. The field-adjusted model leads across the tested range.](figures/paper/field-benchmark.png)
 
-- **Training labels.** With all eligible fields and eight components, predicting four brightness levels with MSE recovered most of ListNet’s lead. At 96 components, MSE on measured fluorescence caught up. [Feature comparison](figures/paper/standard-width.pdf) and [matched labels and losses](data/graded_support/label_loss.csv)
+- **Training labels.** With all eligible fields and eight components, predicting four brightness levels with MSE recovered most of ListNet’s lead. At 96 components, MSE on measured fluorescence caught up. [Feature comparison](figures/paper/standard-width.pdf) | [Matched readouts](data/graded_support/label_loss.csv) | [Paired contrasts](data/graded_support/label_loss_contrasts.csv)
 - **Field correction.** At 64 fields and 128 components, the upper-tail target alone reached 49.48% mean Precision@96. Adding field correction brought it to 51.14%. [Component ablation](figures/paper/field-ablation.pdf)
 
 ## Reproduce

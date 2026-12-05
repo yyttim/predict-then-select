@@ -66,6 +66,19 @@ def shortlist_counts(features, slopes, ids, gold, blocks, draws):
     return shortlist_hits(gold, ranked, blocks, draws)
 
 
+def label_loss_contrasts(steps):
+    """Compare the two gains and their difference on the same eight-component screens."""
+    raw, _, graded, listnet = (steps * (100 / 96)).T
+    label_gain = graded - raw
+    loss_gain = listnet - graded
+    paired = np.column_stack((label_gain, loss_gain, label_gain - loss_gain))
+    lower, upper = family_bounds(paired)
+    return pd.DataFrame({
+        "contrast": ("label_gain", "loss_gain", "label_gain_minus_loss_gain"),
+        "estimate_pp": paired[0], "lo_pp": lower, "hi_pp": upper,
+    })
+
+
 def screen_marker(task):
     root, marker = task
     x, source = read_marker(root, 1, marker)
@@ -118,6 +131,7 @@ def summarize(fits, out):
     pd.DataFrame({"method": STEP_METHODS, "hits_per_96": steps[0], "precision_pct": steps[0] * 100 / 96}).to_csv(
         out / "label_loss.csv", index=False, float_format="%.9g"
     )
+    label_loss_contrasts(steps).to_csv(out / "label_loss_contrasts.csv", index=False, float_format="%.10g")
     pd.DataFrame({"total_levels": LEVEL_COUNTS, "hits_per_96": ordinal, "precision_pct": ordinal * 100 / 96}).to_csv(
         out / "ordinal_levels.csv", index=False, float_format="%.10g"
     )

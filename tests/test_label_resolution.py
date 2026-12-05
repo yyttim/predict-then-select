@@ -4,9 +4,25 @@ import numpy as np
 import pandas as pd
 
 from checks.calibrated_bands import band_targets
-from checks.label_resolution import BANDS, broad_gate, nested_grades
+from checks.label_resolution import BANDS, broad_gate, label_loss_contrasts, nested_grades
 from checks.listwise_screen import graded_ridge_readout
 from reproduce import PENALTIES
+
+
+def test_label_and_loss_gains_are_compared_within_each_resampled_screen():
+    # Each successive row applies the same block draw to all four fitted models.
+    hits = np.array([[30, 33, 40, 43], [28, 35, 39, 40], [31, 34, 37, 42],
+                     [32, 32, 41, 44], [29, 36, 37, 39]], dtype=float)
+    label = hits[:, 2] - hits[:, 0]
+    loss = hits[:, 3] - hits[:, 2]
+    gains = (100 / 96) * np.column_stack((label, loss, label - loss))
+    sd = gains[1:].std(axis=0, ddof=1)
+    radius = np.quantile(np.abs((gains[1:] - gains[0]) / sd).max(axis=1), 0.95) * sd
+    result = label_loss_contrasts(hits).set_index("contrast")
+    assert list(result.index) == ["label_gain", "loss_gain", "label_gain_minus_loss_gain"]
+    np.testing.assert_allclose(result.estimate_pp, gains[0])
+    np.testing.assert_allclose(result.lo_pp, gains[0] - radius)
+    np.testing.assert_allclose(result.hi_pp, gains[0] + radius)
 
 
 def test_three_bands_split_only_the_brighter_half_and_preserve_its_readings():
