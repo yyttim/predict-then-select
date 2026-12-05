@@ -2,7 +2,7 @@
 
 Yuntian Yang and Yiyang Zhang, MIT 9.520, Group 6, Project 48
 
-[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v20.3/notebooks/cell_screening.ipynb) | [Figures](figures/paper) | [Results](data) | [Data and weights](https://drive.google.com/drive/folders/11x_W7KxUHk6uf56XWnxo7lTMsJaTcp54)
+[Open in Colab](https://colab.research.google.com/github/yyttim/predict-then-select/blob/screening-study-v20.4/notebooks/cell_screening.ipynb) | [Figures](figures/paper) | [Results](data) | [Data and weights](https://drive.google.com/drive/folders/11x_W7KxUHk6uf56XWnxo7lTMsJaTcp54)
 
 A lab can select 96 cells for follow-up. Which image-based model finds the most cells with high expression of a chosen surface marker? In this BSCCMNIST study, a hit is a cell in the brightest 10% of its slide by measured fluorescence. The model ranks new cells from transmitted-light images alone.
 
@@ -19,7 +19,7 @@ Across eight held-out marker slides, the method achieved **51.14% mean Precision
 
 ## Reproduce
 
-The Colab example fits five readouts on the CD3 training sample and ranks 6,538 held-out cells. To regenerate the study figures from the published tables, run the following with Python 3.13.
+The Colab runs on CPU. It compares the eight-marker results and lets you change the selection quota in a five-model CD3 experiment with 6,538 held-out cells. To regenerate the study figures from the published tables, run the following with Python 3.13.
 
 ```sh
 python -m pip install -r requirements.txt
